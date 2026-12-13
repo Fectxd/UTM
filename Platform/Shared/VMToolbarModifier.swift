@@ -155,9 +155,15 @@ private extension VMToolbarModifier {
             ToolbarSpacer(.flexible, placement: buttonPlacement)
         }
         #endif
+        #if !UTM_OLD_SDK // visibilityPriority needs the iOS 27 SDK (Xcode 27)
         ToolbarItem(placement: buttonPlacement) {
             runStopButton
         }.visibilityPriority(.high)
+        #else
+        ToolbarItem(placement: buttonPlacement) {
+            runStopButton
+        }
+        #endif
         #if !WITH_REMOTE // FIXME: implement remote feature
         if bottom {
             ToolbarSpacer(.flexible, placement: buttonPlacement)
