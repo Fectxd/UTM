@@ -1,5 +1,8 @@
 name: iOS quick build (prebuilt upstream sysroot)
 on:
+  push:
+    branches:
+      - 'ios-shm-fallback'
   workflow_dispatch:
     inputs:
       sysroot_artifact_id:
@@ -28,7 +31,7 @@ jobs:
           GH_TOKEN: ${{ secrets.UPSTREAM_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           curl -fL --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            -o sysroot.zip "https://api.github.com/repos/utmapp/UTM/actions/artifacts/${{ github.event.inputs.sysroot_artifact_id }}/zip"
+            -o sysroot.zip "https://api.github.com/repos/utmapp/UTM/actions/artifacts/${{ github.event.inputs.sysroot_artifact_id || '14412813611' }}/zip"
           unzip -q sysroot.zip
           tar -xf sysroot.tgz
           rm -f sysroot.zip sysroot.tgz
