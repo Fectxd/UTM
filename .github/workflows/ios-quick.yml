@@ -15,7 +15,7 @@ concurrency:
 jobs:
   build:
     name: Build and package iOS
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 300
     steps:
       - name: Checkout
@@ -25,7 +25,7 @@ jobs:
       - name: Setup Xcode (newest installed)
         run: |
           ls -d /Applications/Xcode*.app
-          XC=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          XC=$(ls -d /Applications/Xcode_27*.app /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
           [ -n "$XC" ] || XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
           echo "Using $XC"
           sudo xcode-select -s "$XC"
