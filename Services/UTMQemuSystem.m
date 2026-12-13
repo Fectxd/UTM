@@ -56,6 +56,28 @@ static char utm_shm_dir[PATH_MAX];
 static const char *utm_bundle_path;
 static size_t utm_bundle_path_len;
 static int utm_shm_fallback_logged;
+static volatile int utm_shm_images_hooked;
+static volatile int utm_shm_pointers_hooked;
+static volatile int utm_shm_calls_logged;
+static char utm_shm_logfile[PATH_MAX];
+
+/* also written to Documents/utm-shm-hook.txt (Files app) since stderr is only
+ * captured while a VM runs */
+static void utm_shm_log(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(stderr, fmt, ap);
+    va_end(ap);
+    if (utm_shm_logfile[0]) {
+        FILE *f = fopen(utm_shm_logfile, "a");
+        if (f) {
+            va_start(ap, fmt);
+            vfprintf(f, fmt, ap);
+            va_end(ap);
+            fclose(f);
+        }
+    }
+}
 
 static void utm_shm_path(char *out, size_t n, const char *name) {
     char clean[NAME_MAX];
@@ -76,7 +98,13 @@ static int utm_shm_open(const char *name, int oflag, ...) {
         va_end(ap);
     }
     int fd = utm_real_shm_open(name, oflag, mode);
-    if (fd >= 0 || (errno != EPERM && errno != EACCES)) {
+    int err = errno;
+    if (utm_shm_calls_logged < 8) {
+        utm_shm_calls_logged++;
+        utm_shm_log("UTM shm hook: shm_open(%s, 0x%x) = %d (errno %d)\n", name, oflag, fd, fd < 0 ? err : 0);
+    }
+    errno = err;
+    if (fd >= 0 || (err != EPERM && err != EACCES)) {
         return fd;
     }
     char path[PATH_MAX];
@@ -84,7 +112,7 @@ static int utm_shm_open(const char *name, int oflag, ...) {
     fd = open(path, oflag | O_CLOEXEC, mode);
     if (!utm_shm_fallback_logged) {
         utm_shm_fallback_logged = 1;
-        fprintf(stderr, "UTM: shm_open(%s) denied by sandbox, using file fallback in %s (fd %d)\n",
+        utm_shm_log("UTM: shm_open(%s) denied by sandbox, using file fallback in %s (fd %d)\n",
                 name, utm_shm_dir, fd);
     }
     return fd;
@@ -133,6 +161,7 @@ static void utm_shm_rebind_image(const struct mach_header *header, intptr_t slid
     if (!symtab || !dysymtab || !linkedit || !dysymtab->nindirectsyms) {
         return;
     }
+    int hooked_here = 0;
     uintptr_t base = (uintptr_t)slide + linkedit->vmaddr - linkedit->fileoff;
     const struct nlist_64 *syms = (const struct nlist_64 *)(base + symtab->symoff);
     const char *strs = (const char *)(base + symtab->stroff);
@@ -177,9 +206,22 @@ static void utm_shm_rebind_image(const struct mach_header *header, intptr_t slid
                 }
                 ptrs[j] = replacement;
                 vm_protect(mach_task_self(), page, vm_page_size, 0, VM_PROT_READ);
+                if (ptrs[j] == replacement) {
+                    utm_shm_pointers_hooked++;
+                    hooked_here = 1;
+                }
             }
         }
     }
+    if (hooked_here) {
+        utm_shm_images_hooked++;
+        utm_shm_log("UTM shm hook: rebound %s\n", info.dli_fname);
+    }
+}
+
+static void utm_shm_report(void) {
+    utm_shm_log("UTM shm hook: active=%d images=%d pointers=%d dir=%s\n",
+            utm_real_shm_open != NULL, utm_shm_images_hooked, utm_shm_pointers_hooked, utm_shm_dir);
 }
 
 __attribute__((constructor))
@@ -213,6 +255,12 @@ static void utm_shm_fallback_init(void) {
     const char *bundle = [[[NSBundle mainBundle] bundlePath] fileSystemRepresentation];
     if (!bundle) {
         return;
+    }
+    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+    if (docs) {
+        snprintf(utm_shm_logfile, sizeof(utm_shm_logfile), "%s/utm-shm-hook.txt", docs.fileSystemRepresentation);
+        unlink(utm_shm_logfile);
+        utm_shm_log("UTM shm hook (shmfix-v2): init, bundle %s\n", bundle);
     }
     utm_bundle_path = strdup(bundle);
     utm_bundle_path_len = strlen(utm_bundle_path);
@@ -368,6 +416,9 @@ static int startQemu(UTMProcess *process, int argc, const char *argv[], const ch
 
 - (void)setAppSandboxGroupId:(NSString *)appSandboxGroupId {
     _appSandboxGroupId = appSandboxGroupId;
+#if TARGET_OS_IPHONE
+    utm_shm_report();
+#endif
     if (appSandboxGroupId) {
         self.mutableEnvironment[@"APP_SANDBOX_GROUP_ID"] = appSandboxGroupId;
     } else {
