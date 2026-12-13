@@ -1,0 +1,56 @@
+name: iOS quick build (prebuilt upstream sysroot)
+on:
+  workflow_dispatch:
+    inputs:
+      sysroot_artifact_id:
+        description: 'utmapp/UTM artifact id of Sysroot-ios-arm64 (v5.0.9-2 = 14412813611)'
+        required: true
+        default: '14412813611'
+concurrency:
+  group: ios-quick-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: Build and package iOS
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Setup Xcode
+        run: |
+          xcode-select -p
+          xcodebuild -version
+      - name: Download upstream sysroot
+        env:
+          GH_TOKEN: ${{ secrets.UPSTREAM_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          curl -fL --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            -o sysroot.zip "https://api.github.com/repos/utmapp/UTM/actions/artifacts/${{ github.event.inputs.sysroot_artifact_id }}/zip"
+          unzip -q sysroot.zip
+          tar -xf sysroot.tgz
+          rm -f sysroot.zip sysroot.tgz
+          ls -d sysroot*
+      - name: Build UTM (iOS)
+        run: ./scripts/build_utm.sh -k iphoneos -s iOS -a arm64 -o UTM
+      - name: Install ldid
+        run: brew install ldid
+      - name: Package IPA (JIT) and IPA (HV)
+        run: |
+          mkdir -p out/ipa out/hv
+          ./scripts/package.sh ipa UTM.xcarchive out/ipa
+          ./scripts/package.sh ipa-hv UTM.xcarchive out/hv
+          mv out/ipa/UTM.ipa UTM-shmfix.ipa
+          mv out/hv/UTM.ipa UTM-HV-shmfix.ipa
+      - name: Upload UTM-shmfix.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: UTM-shmfix.ipa
+          path: UTM-shmfix.ipa
+      - name: Upload UTM-HV-shmfix.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: UTM-HV-shmfix.ipa
+          path: UTM-HV-shmfix.ipa
