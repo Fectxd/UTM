@@ -16,7 +16,7 @@ jobs:
   build:
     name: Build and package iOS
     runs-on: macos-26
-    timeout-minutes: 120
+    timeout-minutes: 300
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -45,16 +45,24 @@ jobs:
         run: |
           S=sysroot-ios-arm64
           ls $S; ls $S/host/bin 2>/dev/null | head; ls $S/lib | head -50; ls $S/lib/pkgconfig 2>/dev/null | head -80; ls -d $S/Frameworks/*qemu* $S/include/virglrenderer* 2>/dev/null
-      - name: Rebuild QEMU only (CPU readback scanout patch)
+      - name: Rebuild DXMT only (A8Unorm render target fix)
         run: |
-          brew install bison pkg-config gettext glib-utils meson ninja || true
+          brew install bison pkg-config gettext glib-utils meson ninja cmake || true
           pip3 install --break-system-packages --user six pyparsing pyyaml setuptools distlib mako || true
           rm -f /usr/local/lib/pkgconfig/*.pc
           export PATH="$(brew --prefix bison)/bin:$PATH"
+          ls sysroot-ios-arm64/lib | grep -i -E "llvm|dxmt|airconv" | head -20 || true
           set -o pipefail
-          QEMU_ONLY=1 ./scripts/build_dependencies.sh -p ios -a arm64 2>&1 | tee qemu-build.log | grep -E "error|Error|QEMU_ONLY|Wrapping|warning: implicit" || true
-          tail -60 qemu-build.log
-          ls -d sysroot-ios-arm64/Frameworks/qemu-*.framework
+          DXMT_ONLY=1 ./scripts/build_dependencies.sh -p ios -a arm64 2>&1 | tee dxmt-build.log | grep -E "error:|Error |DXMT_ONLY|Wrapping|Patching|FAILED" || true
+          tail -80 dxmt-build.log
+          ls sysroot-ios-arm64/Frameworks/dxmt-native.framework/dxmt-native
+      - name: Upload DXMT build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dxmt-build-log
+          path: dxmt-build.log
+          if-no-files-found: ignore
       - name: Build UTM (iOS)
         env:
           # the runner has no Xcode 27: skip the few iOS 27 SDK-only SwiftUI calls
@@ -67,15 +75,15 @@ jobs:
           mkdir -p out/ipa out/hv
           ./scripts/package.sh ipa UTM.xcarchive out/ipa
           ./scripts/package.sh ipa-hv UTM.xcarchive out/hv
-          mv out/ipa/UTM.ipa UTM-shmfix.ipa
-          mv out/hv/UTM.ipa UTM-HV-shmfix.ipa
-      - name: Upload UTM-shmfix.ipa
+          mv out/ipa/UTM.ipa UTM-a8fix.ipa
+          mv out/hv/UTM.ipa UTM-HV-a8fix.ipa
+      - name: Upload UTM-a8fix.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: UTM-shmfix.ipa
-          path: UTM-shmfix.ipa
-      - name: Upload UTM-HV-shmfix.ipa
+          name: UTM-a8fix.ipa
+          path: UTM-a8fix.ipa
+      - name: Upload UTM-HV-a8fix.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: UTM-HV-shmfix.ipa
-          path: UTM-HV-shmfix.ipa
+          name: UTM-HV-a8fix.ipa
+          path: UTM-HV-a8fix.ipa

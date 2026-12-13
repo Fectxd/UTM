@@ -1177,6 +1177,47 @@ export ac_cv_func_dup3=no
 check_env
 echo "${GREEN}Starting build for ${PLATFORM_FAMILY_NAME} ${ARCH} [${NCPU} jobs]${NC}"
 
+# UTM fork: rebuild only DXMT (dxmt-native) on top of an existing (prebuilt) sysroot
+if [ -n "$DXMT_ONLY" ]; then
+    echo "${GREEN}DXMT_ONLY: rebuilding DXMT into the existing sysroot${NC}"
+    [ -d "$BUILD_DIR" ] || mkdir -p "$BUILD_DIR"
+    export PATH="$PREFIX/host/bin:$PATH"
+    export PKG_CONFIG="$PREFIX/host/bin/pkg-config"
+    if ! ls "$PREFIX"/lib/libLLVMCore.a >/dev/null 2>&1; then
+        echo "${GREEN}DXMT_ONLY: LLVM 15 not in sysroot, building it${NC}"
+        download $LLVM15_SRC
+        LLVM15_NAME=$(basename "${LLVM15_SRC%.tar.*}")
+        cmake_build "$BUILD_DIR/$LLVM15_NAME/llvm" -DLLVM_ENABLE_ZSTD=Off -DLLVM_TARGETS_TO_BUILD="" -DLLVM_BUILD_TOOLS=Off -DLLVM_VERSION_PRINTER_SHOW_HOST_TARGET_INFO=Off -DLLVM_ENABLE_TERMINFO=Off
+    fi
+    clone $DXMT_REPO $DXMT_COMMIT
+    for p in "$PATCHES_DIR"/dxmt-*.patch; do
+        [ -f "$p" ] || continue
+        echo "${GREEN}Patching DXMT with $(basename "$p")${NC}"
+        patch -d "$BUILD_DIR/$(basename $DXMT_REPO)" -p1 < "$p"
+    done
+    rm -rf "$PREFIX/Frameworks/"dxmt-native.framework
+    (
+        DXMT_SDKMINVER="16.0"
+        DXMT_CFLAGS_TARGET="${CFLAGS_TARGET/$SDKMINVER/$DXMT_SDKMINVER}"
+        CC="${CC/$CFLAGS_TARGET/$DXMT_CFLAGS_TARGET}"
+        CPPFLAGS="${CPPFLAGS/$CFLAGS_TARGET/$DXMT_CFLAGS_TARGET}"
+        CXXFLAGS="${CXXFLAGS/$CFLAGS_TARGET/$DXMT_CFLAGS_TARGET}"
+        OBJCFLAGS="${OBJCFLAGS/$CFLAGS_TARGET/$DXMT_CFLAGS_TARGET}"
+        LDFLAGS="${LDFLAGS/$CFLAGS_TARGET/$DXMT_CFLAGS_TARGET}"
+        MESON_CROSS_SUFFIX="-dxmt"
+        meson_darwin_build $DXMT_REPO -Dnative_llvm_path="$PREFIX"
+    )
+    OLDIFS=$IFS
+    IFS=$'\n'
+    FILES=$(find "$SYSROOT_DIR/lib" -type f -maxdepth 1 -name "*dxmt*.dylib")
+    echo "${GREEN}Wrapping: $FILES${NC}"
+    "$BASEDIR/fixup.sh" -p "$PLATFORM" -s "$PREFIX" -m "$SDKMINVER" $FILES
+    IFS=$OLDIFS
+    ls -la "$PREFIX/Frameworks/"dxmt-native.framework
+    echo "${GREEN}DXMT_ONLY done${NC}"
+    exit 0
+fi
+
 # UTM fork: rebuild only QEMU on top of an existing (prebuilt) sysroot
 if [ -n "$QEMU_ONLY" ]; then
     echo "${GREEN}QEMU_ONLY: rebuilding QEMU into the existing sysroot${NC}"

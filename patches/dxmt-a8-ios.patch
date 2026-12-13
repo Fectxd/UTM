@@ -1,0 +1,79 @@
+diff -ru a/src/d3d11/d3d11_context_impl.cpp b/src/d3d11/d3d11_context_impl.cpp
+--- a/src/d3d11/d3d11_context_impl.cpp	2026-12-14 03:01:18.274592326 +0800
++++ b/src/d3d11/d3d11_context_impl.cpp	2026-12-14 03:01:18.278592406 +0800
+@@ -4721,7 +4721,13 @@
+ 
+     EmitOP([texture = pRenderTargetView->texture(), view = pRenderTargetView->viewId(),
+           clear_color = std::move(clear_color), array_length = props.RenderTargetArrayLength](ArgumentEncodingContext &enc) mutable {
+-      enc.clearColor(forward_rc(texture), view, array_length, clear_color);
++      // A8Unorm is not color-renderable on Apple GPUs: clear through an R8Unorm view instead
++      auto clear_view = view;
++      if (texture->pixelFormat(view) == WMTPixelFormatA8Unorm) {
++        clear_view = texture->checkViewUseFormat(view, WMTPixelFormatR8Unorm);
++        clear_color = WMTClearColor{clear_color.a, 0, 0, 0};
++      }
++      enc.clearColor(forward_rc(texture), clear_view, array_length, clear_color);
+     });
+   }
+ 
+@@ -4803,8 +4809,13 @@
+         auto &rtv = state_.OutputMerger.RTVs[i];
+         if (rtv) {
+           auto props = rtv->description();
+-          rtvs[i] = {rtv->texture(), rtv->viewId(), i, props.DepthPlane, rtv->pixelFormat()};
+           D3D11_ASSERT(rtv->pixelFormat() != WMTPixelFormatInvalid);
++          if (!IsColorRenderableFormat(rtv->pixelFormat())) {
++            WARN("skipping render target of non color-renderable format ", rtv->pixelFormat());
++            rtvs[i].RenderTargetIndex = i;
++            continue;
++          }
++          rtvs[i] = {rtv->texture(), rtv->viewId(), i, props.DepthPlane, rtv->pixelFormat()};
+           effective_render_target++;
+         } else {
+           rtvs[i].RenderTargetIndex = i;
+@@ -4982,7 +4993,7 @@
+     Desc.NumColorAttachments = state_.OutputMerger.NumRTVs;
+     for (unsigned i = 0; i < ARRAYSIZE(state_.OutputMerger.RTVs); i++) {
+       auto &rtv = state_.OutputMerger.RTVs[i];
+-      if (rtv && i < Desc.NumColorAttachments) {
++      if (rtv && i < Desc.NumColorAttachments && IsColorRenderableFormat(rtv->pixelFormat())) {
+         Desc.ColorAttachmentFormats[i] = state_.OutputMerger.RTVs[i]->pixelFormat();
+       } else {
+         Desc.ColorAttachmentFormats[i] = WMTPixelFormatInvalid;
+diff -ru a/src/dxmt/dxmt_format.cpp b/src/dxmt/dxmt_format.cpp
+--- a/src/dxmt/dxmt_format.cpp	2026-12-14 03:01:18.274592326 +0800
++++ b/src/dxmt/dxmt_format.cpp	2026-12-14 03:01:18.282592486 +0800
+@@ -39,7 +39,7 @@
+ FormatCapabilityInspector::Inspect(WMT::Device device) {
+   if (device.supportsFamily(WMTGPUFamilyApple7)) {
+     // Apple 7: M1
+-    APPEND_CAP(WMTPixelFormatA8Unorm, ALL_CAP | TEXTURE_BUFFER_ALL_CAP)
++    APPEND_CAP(WMTPixelFormatA8Unorm, FormatCapability::Filter | TEXTURE_BUFFER_ALL_CAP)
+     APPEND_CAP(WMTPixelFormatR8Unorm, ALL_CAP | TEXTURE_BUFFER_ALL_CAP)
+     APPEND_CAP(WMTPixelFormatR8Unorm_sRGB, ALL_CAP)
+     APPEND_CAP(WMTPixelFormatR8Snorm, ALL_CAP | TEXTURE_BUFFER_READ_OR_WRITE)
+@@ -1503,4 +1503,9 @@
+   }
+ }
+ 
+-} // namespace dxmt
+\ No newline at end of file
++bool
++IsColorRenderableFormat(WMTPixelFormat format) {
++  return format != WMTPixelFormatA8Unorm;
++}
++
++} // namespace dxmt
+diff -ru a/src/dxmt/dxmt_format.hpp b/src/dxmt/dxmt_format.hpp
+--- a/src/dxmt/dxmt_format.hpp	2026-12-14 03:01:18.278592406 +0800
++++ b/src/dxmt/dxmt_format.hpp	2026-12-14 03:01:18.282592486 +0800
+@@ -117,6 +117,9 @@
+ 
+ bool IsUnorm8RenderTargetFormat(WMTPixelFormat format);
+ 
++/* Formats Metal rejects as a color attachment on every GPU (A8Unorm is filter-only). */
++bool IsColorRenderableFormat(WMTPixelFormat format);
++
+ bool IsIntegerFormat(WMTPixelFormat format);
+ 
+ void SanitizeRTVClearColor(WMTPixelFormat format, WMTClearColor &color);
