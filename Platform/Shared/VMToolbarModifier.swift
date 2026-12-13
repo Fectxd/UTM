@@ -136,9 +136,15 @@ private extension VMToolbarModifier {
         if bottom {
             ToolbarSpacer(.flexible, placement: buttonPlacement)
         }
+        #if !UTM_OLD_SDK // visibilityPriority needs the iOS 27 SDK (Xcode 27)
         ToolbarItem(placement: buttonPlacement) {
             cloneButton
         }.visibilityPriority(.low)
+        #else
+        ToolbarItem(placement: buttonPlacement) {
+            cloneButton
+        }
+        #endif
         if bottom {
             ToolbarSpacer(.flexible, placement: buttonPlacement)
         }

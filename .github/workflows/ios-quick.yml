@@ -42,6 +42,9 @@ jobs:
           rm -f sysroot.zip sysroot.tgz
           ls -d sysroot*
       - name: Build UTM (iOS)
+        env:
+          # the runner has no Xcode 27: skip the few iOS 27 SDK-only SwiftUI calls
+          UTM_SWIFT_CONDITIONS: UTM_OLD_SDK
         run: ./scripts/build_utm.sh -k iphoneos -s iOS -a arm64 -o UTM
       - name: Install ldid
         run: brew install ldid

@@ -68,6 +68,7 @@ extension View {
     /// `UTMExternalSceneDelegate`.
     @ViewBuilder
     func externalDisplayAccessory() -> some View {
+        #if !UTM_OLD_SDK // iOS 27 SDK (Xcode 27)
         if #available(iOS 27, *) {
             sceneAccessory {
                 ExternalNonInteractiveAccessory {
@@ -77,5 +78,8 @@ extension View {
         } else {
             self
         }
+        #else
+        self
+        #endif
     }
 }

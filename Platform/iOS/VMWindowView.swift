@@ -574,6 +574,9 @@ private struct VMWindowCloseConfirmationModifier: ViewModifier {
         #if os(visionOS) || WITH_REMOTE
         content
         #else
+        #if UTM_OLD_SDK // dismissalConfirmationDialog needs the iOS 27 SDK (Xcode 27)
+        content
+        #else
         if #available(iOS 27, *) {
             content.dismissalConfirmationDialog("This virtual machine is still running.", shouldPresent: isLastWindowOfRunningVM) {
                 Button("Stop", role: .destructive) {
@@ -585,6 +588,7 @@ private struct VMWindowCloseConfirmationModifier: ViewModifier {
         } else {
             content
         }
+        #endif
         #endif
     }
 }
