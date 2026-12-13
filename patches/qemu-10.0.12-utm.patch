@@ -7235,3 +7235,192 @@ index ce158c3512..f4dcd2a471 100644
 2.54.0 (Apple Git-157)
 
 
+--- a/hw/display/virtio-gpu-virgl.c	2026-12-13 23:42:49.370094196 +0800
++++ b/hw/display/virtio-gpu-virgl.c	2026-12-13 23:42:49.374094277 +0800
+@@ -24,6 +24,9 @@
+ 
+ #define VIRGL_RENDERER_UNSTABLE_APIS
+ #include <virglrenderer.h>
++#ifdef __APPLE__
++#include <TargetConditionals.h>
++#endif
+ 
+ #define NATIVE_HANDLE_SUPPORT_VERSION (1)
+ 
+@@ -473,6 +476,119 @@
+     dpy_gl_update(g->parent_obj.scanout[idx].con, x, y, width, height);
+ }
+ 
++/*
++ * UTM: CPU readback scanout.
++ *
++ * On iOS the GL/Metal texture scanout handed to the display through
++ * dpy_gl_scanout_texture() never reaches the screen, while the plain 2D
++ * DisplaySurface path (used by ramfb/UEFI) works.  When enabled, the scanout
++ * resource is read back with virgl_renderer_transfer_read_iov() into a 2D
++ * DisplaySurface on every flush.  Enabled by default on iOS, disable with
++ * UTM_GPU_READBACK=0; force on elsewhere with UTM_GPU_READBACK=1.
++ */
++typedef struct VirglReadbackScanout {
++    DisplaySurface *surface;
++    uint32_t resource_id;
++    uint32_t x, y, width, height;
++    bool blob;
++    uint32_t blob_stride, blob_offset;
++    uint64_t frames, failures;
++} VirglReadbackScanout;
++
++static VirglReadbackScanout virgl_readback[VIRTIO_GPU_MAX_SCANOUTS];
++
++static bool virgl_readback_enabled(void)
++{
++    static int enabled = -1;
++
++    if (enabled < 0) {
++        const char *env = getenv("UTM_GPU_READBACK");
++#if defined(__APPLE__) && TARGET_OS_IPHONE
++        enabled = !(env && env[0] == '0');
++#else
++        enabled = env && env[0] == '1';
++#endif
++        fprintf(stderr, "virtio-gpu: CPU readback scanout %s\n",
++                enabled ? "enabled" : "disabled");
++    }
++    return enabled;
++}
++
++static void virgl_readback_stop(VirtIOGPU *g, uint32_t scanout_id)
++{
++    VirglReadbackScanout *rb = &virgl_readback[scanout_id];
++
++    rb->resource_id = 0;
++    rb->surface = NULL; /* owned by the console once replaced */
++}
++
++static void virgl_readback_fetch(VirtIOGPU *g, uint32_t scanout_id)
++{
++    VirglReadbackScanout *rb = &virgl_readback[scanout_id];
++    struct virgl_box box;
++    struct iovec iov;
++    int ret;
++
++    if (!rb->resource_id || !rb->surface) {
++        return;
++    }
++    /* blobs too: virglrenderer resolves the transfer from its backing */
++    box = (struct virgl_box){
++        .x = rb->x, .y = rb->y, .z = 0,
++        .w = rb->width, .h = rb->height, .d = 1,
++    };
++    iov.iov_base = surface_data(rb->surface);
++    iov.iov_len = (size_t)surface_stride(rb->surface) * rb->height;
++    virgl_renderer_force_ctx_0();
++    ret = virgl_renderer_transfer_read_iov(rb->resource_id, 0, 0,
++                                           surface_stride(rb->surface), 0,
++                                           &box, 0, &iov, 1);
++    if (ret) {
++        if (rb->failures++ < 4) {
++            fprintf(stderr, "virtio-gpu: readback of resource %u failed: %d\n",
++                    rb->resource_id, ret);
++        }
++        return;
++    }
++    if (rb->frames++ == 0) {
++        fprintf(stderr, "virtio-gpu: first readback frame %ux%u from resource %u\n",
++                rb->width, rb->height, rb->resource_id);
++    }
++}
++
++static bool virgl_readback_start(VirtIOGPU *g, uint32_t scanout_id,
++                                 uint32_t resource_id,
++                                 uint32_t x, uint32_t y,
++                                 uint32_t width, uint32_t height,
++                                 bool blob, uint32_t stride, uint32_t offset)
++{
++    QemuConsole *con = g->parent_obj.scanout[scanout_id].con;
++    VirglReadbackScanout *rb = &virgl_readback[scanout_id];
++
++    if (!virgl_readback_enabled() || !con) {
++        return false;
++    }
++    if (!rb->surface || rb->width != width || rb->height != height ||
++        qemu_console_surface(con) != rb->surface) {
++        rb->surface = qemu_create_displaysurface(width, height);
++        dpy_gl_scanout_disable(con);
++        dpy_gfx_replace_surface(con, rb->surface);
++    }
++    rb->resource_id = resource_id;
++    rb->x = x;
++    rb->y = y;
++    rb->width = width;
++    rb->height = height;
++    rb->blob = blob;
++    rb->blob_stride = stride;
++    rb->blob_offset = offset;
++    fprintf(stderr, "virtio-gpu: scanout %u -> resource %u %ux%u+%u+%u via CPU readback%s\n",
++            scanout_id, resource_id, width, height, x, y, blob ? " (blob)" : "");
++    virgl_readback_fetch(g, scanout_id);
++    dpy_gfx_update(con, 0, 0, width, height);
++    return true;
++}
++
+ static void virgl_cmd_resource_flush(VirtIOGPU *g,
+                                      struct virtio_gpu_ctrl_command *cmd)
+ {
+@@ -487,6 +603,12 @@
+         if (g->parent_obj.scanout[i].resource_id != rf.resource_id) {
+             continue;
+         }
++        if (virgl_readback[i].resource_id == rf.resource_id) {
++            virgl_readback_fetch(g, i);
++            dpy_gfx_update(g->parent_obj.scanout[i].con, 0, 0,
++                           virgl_readback[i].width, virgl_readback[i].height);
++            continue;
++        }
+         virtio_gpu_rect_update(g, i, rf.r.x, rf.r.y, rf.r.width, rf.r.height);
+     }
+ }
+@@ -557,6 +679,12 @@
+             cmd->error = VIRTIO_GPU_RESP_ERR_INVALID_RESOURCE_ID;
+             return;
+         }
++        if (virgl_readback_start(g, ss.scanout_id, ss.resource_id,
++                                 ss.r.x, ss.r.y, ss.r.width, ss.r.height,
++                                 false, 0, 0)) {
++            g->parent_obj.scanout[ss.scanout_id].resource_id = ss.resource_id;
++            return;
++        }
+         qemu_console_resize(g->parent_obj.scanout[ss.scanout_id].con,
+                             ss.r.width, ss.r.height);
+         virgl_renderer_force_ctx_0();
+@@ -567,6 +695,7 @@
+             ss.r.x, ss.r.y, ss.r.width, ss.r.height,
+             native, NULL);
+     } else {
++        virgl_readback_stop(g, ss.scanout_id);
+         dpy_gfx_replace_surface(
+             g->parent_obj.scanout[ss.scanout_id].con, NULL);
+         dpy_gl_scanout_disable(g->parent_obj.scanout[ss.scanout_id].con);
+@@ -1003,6 +1132,7 @@
+     }
+ 
+     if (ss.resource_id == 0) {
++        virgl_readback_stop(g, ss.scanout_id);
+         virtio_gpu_disable_scanout(g, ss.scanout_id);
+         return;
+     }
+@@ -1026,6 +1156,14 @@
+         return;
+     }
+ 
++    if (virgl_readback_start(g, ss.scanout_id, ss.resource_id,
++                             ss.r.x, ss.r.y, ss.r.width, ss.r.height,
++                             true, ss.strides[0], ss.offsets[0])) {
++        g->parent_obj.enable = 1;
++        g->parent_obj.scanout[ss.scanout_id].resource_id = ss.resource_id;
++        return;
++    }
++
+ #if defined(HAVE_VIRGL_RENDERER_NATIVE_SCANOUT)
+     if (virgl_scanout_native_blob(g, &ss)) {
+         return;

@@ -41,6 +41,20 @@ jobs:
           tar -xf sysroot.tgz
           rm -f sysroot.zip sysroot.tgz
           ls -d sysroot*
+      - name: Inspect sysroot
+        run: |
+          S=sysroot-ios-arm64
+          ls $S; ls $S/host/bin 2>/dev/null | head; ls $S/lib | head -50; ls $S/lib/pkgconfig 2>/dev/null | head -80; ls -d $S/Frameworks/*qemu* $S/include/virglrenderer* 2>/dev/null
+      - name: Rebuild QEMU only (CPU readback scanout patch)
+        run: |
+          brew install bison pkg-config gettext glib-utils meson ninja || true
+          pip3 install --break-system-packages --user six pyparsing pyyaml setuptools distlib mako || true
+          rm -f /usr/local/lib/pkgconfig/*.pc
+          export PATH="$(brew --prefix bison)/bin:$PATH"
+          set -o pipefail
+          QEMU_ONLY=1 ./scripts/build_dependencies.sh -p ios -a arm64 2>&1 | tee qemu-build.log | grep -E "error|Error|QEMU_ONLY|Wrapping|warning: implicit" || true
+          tail -60 qemu-build.log
+          ls -d sysroot-ios-arm64/Frameworks/qemu-*.framework
       - name: Build UTM (iOS)
         env:
           # the runner has no Xcode 27: skip the few iOS 27 SDK-only SwiftUI calls

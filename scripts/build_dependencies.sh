@@ -1177,6 +1177,31 @@ export ac_cv_func_dup3=no
 check_env
 echo "${GREEN}Starting build for ${PLATFORM_FAMILY_NAME} ${ARCH} [${NCPU} jobs]${NC}"
 
+# UTM fork: rebuild only QEMU on top of an existing (prebuilt) sysroot
+if [ -n "$QEMU_ONLY" ]; then
+    echo "${GREEN}QEMU_ONLY: rebuilding QEMU into the existing sysroot${NC}"
+    [ -d "$BUILD_DIR" ] || mkdir -p "$BUILD_DIR"
+    download $QEMU_SRC
+    if [ ! -x "$PREFIX/host/bin/pkg-config" ]; then
+        download $PKG_CONFIG_SRC
+        build_pkg_config
+    fi
+    export PATH="$PREFIX/host/bin:$PATH"
+    export PKG_CONFIG="$PREFIX/host/bin/pkg-config"
+    export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:$PREFIX/share/pkgconfig"
+    rm -rf "$PREFIX/Frameworks/"qemu-*.framework
+    build $QEMU_DIR --cross-prefix="" $QEMU_PLATFORM_BUILD_FLAGS $QEMU_DEBUG_FLAGS
+    OLDIFS=$IFS
+    IFS=$'\n'
+    FILES=$(find "$SYSROOT_DIR/lib" -type f -maxdepth 1 -name "libqemu*.dylib")
+    echo "${GREEN}Wrapping: $FILES${NC}"
+    "$BASEDIR/fixup.sh" -p "$PLATFORM" -s "$PREFIX" -m "$SDKMINVER" $FILES
+    IFS=$OLDIFS
+    ls -d "$PREFIX/Frameworks/"qemu-*.framework
+    echo "${GREEN}QEMU_ONLY done${NC}"
+    exit 0
+fi
+
 if [ ! -f "$BUILD_DIR/BUILD_SUCCESS" ]; then
     if [ ! -z "$REBUILD" ]; then
         echo "${RED}Error, no previous successful build found.${NC}"
