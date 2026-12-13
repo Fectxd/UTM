@@ -44,7 +44,7 @@ jobs:
       - name: Inspect sysroot
         run: |
           S=sysroot-ios-arm64
-          ls $S; ls $S/host/bin 2>/dev/null | head; ls $S/lib | head -50; ls $S/lib/pkgconfig 2>/dev/null | head -80; ls -d $S/Frameworks/*qemu* $S/include/virglrenderer* 2>/dev/null
+          ls $S; ls $S/host/bin 2>/dev/null | head; ls $S/lib | head -50; ls $S/lib/pkgconfig 2>/dev/null | head -80; ls $S/lib | grep -ciE 'libLLVM' || true; ls -d $S/include/llvm $S/Frameworks/dxmt-native.framework 2>/dev/null || true
       - name: Rebuild DXMT only (A8Unorm render target fix)
         run: |
           brew install bison pkg-config gettext glib-utils meson ninja cmake || true
