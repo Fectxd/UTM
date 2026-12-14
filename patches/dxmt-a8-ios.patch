@@ -116,7 +116,7 @@ Only in b/src/d3d11: d3d11_context_def.cpp
 Only in b/src/d3d11: d3d11_context_imm.cpp
 diff -ru a/src/d3d11/d3d11_context_impl.cpp b/src/d3d11/d3d11_context_impl.cpp
 --- a/src/d3d11/d3d11_context_impl.cpp	2026-12-14 16:14:57.598283872 +0800
-+++ b/src/d3d11/d3d11_context_impl.cpp	2026-12-14 18:58:26.504052034 +0800
++++ b/src/d3d11/d3d11_context_impl.cpp	2026-12-15 02:57:48.119468336 +0800
 @@ -1012,6 +1012,9 @@
              dst_level = DstSubresource % Dst.Texture2DDesc.MipLevels,
              dst_slice = DstSubresource / Dst.Texture2DDesc.MipLevels, SrcSubresource,
@@ -127,7 +127,7 @@ diff -ru a/src/d3d11/d3d11_context_impl.cpp b/src/d3d11/d3d11_context_impl.cpp
        TextureViewDescriptor src_desc;
        src_desc.format = format;
        src_desc.type = src->textureType();
-@@ -4721,7 +4724,13 @@
+@@ -4721,7 +4724,15 @@
  
      EmitOP([texture = pRenderTargetView->texture(), view = pRenderTargetView->viewId(),
            clear_color = std::move(clear_color), array_length = props.RenderTargetArrayLength](ArgumentEncodingContext &enc) mutable {
@@ -135,6 +135,8 @@ diff -ru a/src/d3d11/d3d11_context_impl.cpp b/src/d3d11/d3d11_context_impl.cpp
 +      // A8Unorm is not color-renderable on Apple GPUs: clear alpha through an R8Unorm view
 +      auto clear_view = view;
 +      if (texture->pixelFormat(view) == WMTPixelFormatA8Unorm) {
++        if (texture->isLinear())
++          return; // experiment: see the render pass setup
 +        clear_view = texture->checkViewUseFormat(view, WMTPixelFormatR8Unorm);
 +        clear_color = WMTClearColor{clear_color.a, 0, 0, 0};
 +      }
@@ -142,7 +144,19 @@ diff -ru a/src/d3d11/d3d11_context_impl.cpp b/src/d3d11/d3d11_context_impl.cpp
      });
    }
  
-@@ -4861,11 +4870,18 @@
+@@ -4803,6 +4814,11 @@
+         auto &rtv = state_.OutputMerger.RTVs[i];
+         if (rtv) {
+           auto props = rtv->description();
++          if (rtv->pixelFormat() == WMTPixelFormatA8Unorm && rtv->texture()->isLinear()) {
++            // experiment: rendering buffer-backed A8 through an R8 view faults the GPU on iPadOS
++            rtvs[i].RenderTargetIndex = i;
++            continue;
++          }
+           rtvs[i] = {rtv->texture(), rtv->viewId(), i, props.DepthPlane, rtv->pixelFormat()};
+           D3D11_ASSERT(rtv->pixelFormat() != WMTPixelFormatInvalid);
+           effective_render_target++;
+@@ -4861,11 +4877,18 @@
              continue;
            }
            auto &color = info.colors[rtv.RenderTargetIndex];
@@ -163,6 +177,16 @@ diff -ru a/src/d3d11/d3d11_context_impl.cpp b/src/d3d11/d3d11_context_impl.cpp
          };
  
          if (dsv.Texture.ptr()) {
+@@ -4982,7 +5005,8 @@
+     Desc.NumColorAttachments = state_.OutputMerger.NumRTVs;
+     for (unsigned i = 0; i < ARRAYSIZE(state_.OutputMerger.RTVs); i++) {
+       auto &rtv = state_.OutputMerger.RTVs[i];
+-      if (rtv && i < Desc.NumColorAttachments) {
++      if (rtv && i < Desc.NumColorAttachments &&
++          !(rtv->pixelFormat() == WMTPixelFormatA8Unorm && rtv->texture()->isLinear())) {
+         Desc.ColorAttachmentFormats[i] = state_.OutputMerger.RTVs[i]->pixelFormat();
+       } else {
+         Desc.ColorAttachmentFormats[i] = WMTPixelFormatInvalid;
 Only in b/src/d3d11: d3d11_context_state.hpp
 diff -ru a/src/d3d11/d3d11_device.cpp b/src/d3d11/d3d11_device.cpp
 --- a/src/d3d11/d3d11_device.cpp	2026-12-14 23:04:47.927105991 +0800
@@ -392,8 +416,14 @@ Only in b/src/dxmt: dxmt_capture.cpp
 Only in b/src/dxmt: dxmt_capture.hpp
 diff -ru a/src/dxmt/dxmt_command.cpp b/src/dxmt/dxmt_command.cpp
 --- a/src/dxmt/dxmt_command.cpp	2026-12-14 18:34:19.266516093 +0800
-+++ b/src/dxmt/dxmt_command.cpp	2026-12-14 18:34:19.320335622 +0800
-@@ -144,6 +144,13 @@
++++ b/src/dxmt/dxmt_command.cpp	2026-12-15 02:57:48.120680645 +0800
+@@ -141,9 +141,19 @@
+   if (dsv_flag & ~1u)
+     return; // stencil clear is not supported
+ 
++  if (format == WMTPixelFormatA8Unorm && texture->isLinear())
++    return; // experiment: buffer-backed A8 isn't rendered, see the render pass setup
++
    // enforce array render target for now
    view = texture->checkViewUseArray(view, true);
  
@@ -407,7 +437,7 @@ diff -ru a/src/dxmt/dxmt_command.cpp b/src/dxmt/dxmt_command.cpp
    if (!pso_cache_.contains(format)) {
      WMTRenderPipelineInfo pipeline_info;
      WMT::InitializeRenderPipelineInfo(pipeline_info);
-@@ -231,7 +238,12 @@
+@@ -231,7 +241,12 @@
    auto &setcolor = ctx_.encodeRenderCommand<wmtcmd_render_setbytes>();
    setcolor.type = WMTRenderCommandSetFragmentBytes;
    void *temp = ctx_.allocate_cpu_heap(sizeof(color), 16);
@@ -491,4 +521,16 @@ Only in b/src/dxmt: dxmt_subresource.cpp
 Only in b/src/dxmt: dxmt_subresource.hpp
 Only in b/src/dxmt: dxmt_tasks.hpp
 Only in b/src/dxmt: dxmt_texture.cpp
-Only in b/src/dxmt: dxmt_texture.hpp
+diff -ru a/src/dxmt/dxmt_texture.hpp b/src/dxmt/dxmt_texture.hpp
+--- a/src/dxmt/dxmt_texture.hpp	2026-12-15 02:57:38.109449728 +0800
++++ b/src/dxmt/dxmt_texture.hpp	2026-12-15 02:57:48.111263714 +0800
+@@ -178,6 +178,9 @@
+   void incRef();
+   void decRef();
+ 
++  /* backed by a caller-visible buffer (dynamic, staging or cross-process shared) */
++  bool isLinear() const { return bytes_per_image_ != 0; }
++
+   TextureViewKey createView(TextureViewDescriptor const &descriptor);
+ 
+   constexpr TextureAllocation *
