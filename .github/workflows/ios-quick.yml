@@ -92,7 +92,13 @@ jobs:
           UTM_SWIFT_CONDITIONS: UTM_OLD_SDK
         run: ./scripts/build_utm.sh -k iphoneos -s iOS -a arm64 -o UTM
       - name: Install ldid
-        run: brew install ldid
+        run: |
+          case "$(uname -m)" in x86_64) A=x86_64 ;; *) A=arm64 ;; esac
+          mkdir -p "$HOME/bin"
+          curl -fL --retry 3 -o "$HOME/bin/ldid" "https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_macosx_$A"
+          chmod +x "$HOME/bin/ldid"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          "$HOME/bin/ldid" 2>&1 | head -3 || true
       - name: Package IPA (JIT) and IPA (HV)
         run: |
           mkdir -p out/ipa out/hv
