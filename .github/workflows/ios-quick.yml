@@ -58,7 +58,7 @@ jobs:
         run: |
           rm -rf sysroot-ios-arm64/Frameworks/dxmt-native.framework
           cp -R dxmt-native.framework sysroot-ios-arm64/Frameworks/
-      - name: Rebuild DXMT only (A8Unorm render target fix)
+      - name: Rebuild DXMT only (A8Unorm render target emulation)
         if: steps.dxmt-cache.outputs.cache-hit != 'true'
         run: |
           brew install bison pkg-config gettext glib-utils meson ninja cmake || true
@@ -104,15 +104,15 @@ jobs:
           mkdir -p out/ipa out/hv
           ./scripts/package.sh ipa UTM.xcarchive out/ipa
           ./scripts/package.sh ipa-hv UTM.xcarchive out/hv
-          mv out/ipa/UTM.ipa UTM-a8fix.ipa
-          mv out/hv/UTM.ipa UTM-HV-a8fix.ipa
-      - name: Upload UTM-a8fix.ipa
+          mv out/ipa/UTM.ipa UTM-a8v2.ipa
+          mv out/hv/UTM.ipa UTM-HV-a8v2.ipa
+      - name: Upload UTM-a8v2.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: UTM-a8fix.ipa
-          path: UTM-a8fix.ipa
-      - name: Upload UTM-HV-a8fix.ipa
+          name: UTM-a8v2.ipa
+          path: UTM-a8v2.ipa
+      - name: Upload UTM-HV-a8v2.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: UTM-HV-a8fix.ipa
-          path: UTM-HV-a8fix.ipa
+          name: UTM-HV-a8v2.ipa
+          path: UTM-HV-a8v2.ipa

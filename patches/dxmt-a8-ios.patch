@@ -1,12 +1,119 @@
+diff -ru a/src/airconv/airconv_public.h b/src/airconv/airconv_public.h
+--- a/src/airconv/airconv_public.h	2026-12-14 16:14:48.414099854 +0800
++++ b/src/airconv/airconv_public.h	2026-12-14 16:15:20.200160453 +0800
+@@ -257,6 +257,9 @@
+    * bit-reinterprets, and Metal rejects the pipeline otherwise). */
+   uint32_t uint_output_reg_mask;
+   uint32_t sint_output_reg_mask;
++  /* Output registers bound to an A8Unorm RTV, which is rendered through an
++   * R8Unorm view: the alpha component is written to red. */
++  uint32_t alpha_to_red_output_reg_mask;
+ };
+ 
+ struct SM50_IA_INPUT_ELEMENT {
+diff -ru a/src/airconv/dxbc_converter.cpp b/src/airconv/dxbc_converter.cpp
+--- a/src/airconv/dxbc_converter.cpp	2026-12-14 16:14:49.322118048 +0800
++++ b/src/airconv/dxbc_converter.cpp	2026-12-14 16:15:20.204803969 +0800
+@@ -253,6 +253,7 @@
+   uint32_t pso_unorm_output_reg_mask = 0;
+   uint32_t pso_uint_output_reg_mask = 0;
+   uint32_t pso_sint_output_reg_mask = 0;
++  uint32_t pso_alpha_to_red_output_reg_mask = 0;
+   SM50_SHADER_PSO_PIXEL_SHADER_DATA *pso_data = nullptr;
+   if (args_get_data<SM50_SHADER_PSO_PIXEL_SHADER, SM50_SHADER_PSO_PIXEL_SHADER_DATA>(pArgs, &pso_data)) {
+     pso_dual_source_blending = pso_data->dual_source_blending;
+@@ -260,6 +261,7 @@
+     pso_unorm_output_reg_mask = pso_data->unorm_output_reg_mask;
+     pso_uint_output_reg_mask = pso_data->uint_output_reg_mask;
+     pso_sint_output_reg_mask = pso_data->sint_output_reg_mask;
++    pso_alpha_to_red_output_reg_mask = pso_data->alpha_to_red_output_reg_mask;
+     pso_sample_mask = pso_data->sample_mask;
+   }
+   SM50_SHADER_METAL_VERSION metal_version = SM50_SHADER_METAL_310;
+@@ -292,6 +294,7 @@
+     sig_ctx.unorm_output_reg_mask = pso_unorm_output_reg_mask;
+     sig_ctx.uint_output_reg_mask = pso_uint_output_reg_mask;
+     sig_ctx.sint_output_reg_mask = pso_sint_output_reg_mask;
++    sig_ctx.alpha_to_red_output_reg_mask = pso_alpha_to_red_output_reg_mask;
+     for (auto &p : pShaderInternal->signature_handlers) {
+       p(sig_ctx);
+     }
+diff -ru a/src/airconv/dxbc_converter.hpp b/src/airconv/dxbc_converter.hpp
+--- a/src/airconv/dxbc_converter.hpp	2026-12-14 16:14:48.818107949 +0800
++++ b/src/airconv/dxbc_converter.hpp	2026-12-14 16:15:20.202355902 +0800
+@@ -275,6 +275,9 @@
+ pop_output_reg_fix_unorm(uint32_t from_reg, uint32_t mask, uint32_t to_element);
+ 
+ std::function<IRValue(pvalue)>
++pop_output_reg_alpha_to_red(uint32_t from_reg, bool fix_unorm, uint32_t to_element);
++
++std::function<IRValue(pvalue)>
+ pop_output_reg_sanitize_pos(uint32_t from_reg, uint32_t mask, uint32_t to_element);
+ 
+ IREffect pull_vertex_input(
+@@ -332,13 +335,15 @@
+   uint32_t unorm_output_reg_mask;
+   uint32_t uint_output_reg_mask;
+   uint32_t sint_output_reg_mask;
++  uint32_t alpha_to_red_output_reg_mask;
+ 
+   SignatureContext(
+     IREffect &prologue, IRValue &epilogue, air::FunctionSignatureBuilder &func_signature, io_binding_map &resource
+   )
+       : prologue(prologue), epilogue(epilogue), func_signature(func_signature), resource(resource), ia_layout(nullptr),
+         dual_source_blending(false), disable_depth_output(false), skip_vertex_output(false), pull_mode_reg_mask(0),
+-        unorm_output_reg_mask(0), uint_output_reg_mask(0), sint_output_reg_mask(0){};
++        unorm_output_reg_mask(0), uint_output_reg_mask(0), sint_output_reg_mask(0),
++        alpha_to_red_output_reg_mask(0){};
+ };
+ 
+ struct MeshOutputContext {
+diff -ru a/src/airconv/dxbc_converter_basicblock.cpp b/src/airconv/dxbc_converter_basicblock.cpp
+--- a/src/airconv/dxbc_converter_basicblock.cpp	2026-12-14 16:14:50.234136321 +0800
++++ b/src/airconv/dxbc_converter_basicblock.cpp	2026-12-14 16:15:20.208575200 +0800
+@@ -320,6 +320,19 @@
+   };
+ }
+ 
++std::function<IRValue(pvalue)> pop_output_reg_alpha_to_red(uint32_t from_reg, bool fix_unorm, uint32_t to_element) {
++  return [=](pvalue ret) {
++    return make_irvalue_bind([=](context ctx) -> IRValue {
++      auto const_index = llvm::ConstantInt::get(ctx.llvm, llvm::APInt{32, from_reg, false});
++      llvm::Value *fvec4 = co_yield load_from_array_at(ctx.resource.output.ptr_float4, const_index);
++      if (fix_unorm)
++        fvec4 = ctx.builder.CreateFSub(fvec4, co_yield get_float4_splat(1.0f / 127500.0f));
++      auto splat_alpha = ctx.builder.CreateShuffleVector(fvec4, fvec4, llvm::ArrayRef<int>{3, 3, 3, 3});
++      co_return ctx.builder.CreateInsertValue(ret, splat_alpha, {to_element});
++    });
++  };
++}
++
+ std::function<IRValue(pvalue)> pop_output_reg_sanitize_pos(uint32_t from_reg, uint32_t mask, uint32_t to_element) {
+   return [=](pvalue ret) {
+     return make_irvalue_bind([=](context ctx) -> IRValue {
+diff -ru a/src/airconv/dxbc_signature.cpp b/src/airconv/dxbc_signature.cpp
+--- a/src/airconv/dxbc_signature.cpp	2026-12-14 16:14:49.822128066 +0800
++++ b/src/airconv/dxbc_signature.cpp	2026-12-14 16:15:20.206673939 +0800
+@@ -637,6 +637,10 @@
+           });
+         }
+         if (declared_type == RegisterComponentType::Float &&
++            ctx.alpha_to_red_output_reg_mask & (1 << reg))
++          ctx.epilogue >> pop_output_reg_alpha_to_red(
++                              reg, ctx.unorm_output_reg_mask & (1 << reg), assigned_index);
++        else if (declared_type == RegisterComponentType::Float &&
+             ctx.unorm_output_reg_mask & (1 << reg))
+           ctx.epilogue >> pop_output_reg_fix_unorm(reg, mask, assigned_index);
+         else
 diff -ru a/src/d3d11/d3d11_context_impl.cpp b/src/d3d11/d3d11_context_impl.cpp
---- a/src/d3d11/d3d11_context_impl.cpp	2026-12-14 03:01:18.274592326 +0800
-+++ b/src/d3d11/d3d11_context_impl.cpp	2026-12-14 03:01:18.278592406 +0800
+--- a/src/d3d11/d3d11_context_impl.cpp	2026-12-14 16:14:57.598283872 +0800
++++ b/src/d3d11/d3d11_context_impl.cpp	2026-12-14 16:15:46.678732336 +0800
 @@ -4721,7 +4721,13 @@
  
      EmitOP([texture = pRenderTargetView->texture(), view = pRenderTargetView->viewId(),
            clear_color = std::move(clear_color), array_length = props.RenderTargetArrayLength](ArgumentEncodingContext &enc) mutable {
 -      enc.clearColor(forward_rc(texture), view, array_length, clear_color);
-+      // A8Unorm is not color-renderable on Apple GPUs: clear through an R8Unorm view instead
++      // A8Unorm is not color-renderable on Apple GPUs: clear alpha through an R8Unorm view
 +      auto clear_view = view;
 +      if (texture->pixelFormat(view) == WMTPixelFormatA8Unorm) {
 +        clear_view = texture->checkViewUseFormat(view, WMTPixelFormatR8Unorm);
@@ -16,64 +123,183 @@ diff -ru a/src/d3d11/d3d11_context_impl.cpp b/src/d3d11/d3d11_context_impl.cpp
      });
    }
  
-@@ -4803,8 +4809,13 @@
-         auto &rtv = state_.OutputMerger.RTVs[i];
-         if (rtv) {
-           auto props = rtv->description();
--          rtvs[i] = {rtv->texture(), rtv->viewId(), i, props.DepthPlane, rtv->pixelFormat()};
-           D3D11_ASSERT(rtv->pixelFormat() != WMTPixelFormatInvalid);
-+          if (!IsColorRenderableFormat(rtv->pixelFormat())) {
-+            WARN("skipping render target of non color-renderable format ", rtv->pixelFormat());
-+            rtvs[i].RenderTargetIndex = i;
-+            continue;
+@@ -4861,11 +4867,18 @@
+             continue;
+           }
+           auto &color = info.colors[rtv.RenderTargetIndex];
+-          color.attachment = ctx.access<PipelineStage::Pixel>(rtv.Texture, rtv.viewId, ResourceAccess::ReadWrite);
++          auto view_id = rtv.viewId;
++          auto pixel_format = rtv.PixelFormat;
++          if (pixel_format == WMTPixelFormatA8Unorm) {
++            // see RemapA8ColorAttachments
++            view_id = rtv.Texture->checkViewUseFormat(view_id, WMTPixelFormatR8Unorm);
++            pixel_format = WMTPixelFormatR8Unorm;
 +          }
-+          rtvs[i] = {rtv->texture(), rtv->viewId(), i, props.DepthPlane, rtv->pixelFormat()};
-           effective_render_target++;
-         } else {
-           rtvs[i].RenderTargetIndex = i;
-@@ -4982,7 +4993,7 @@
-     Desc.NumColorAttachments = state_.OutputMerger.NumRTVs;
-     for (unsigned i = 0; i < ARRAYSIZE(state_.OutputMerger.RTVs); i++) {
-       auto &rtv = state_.OutputMerger.RTVs[i];
--      if (rtv && i < Desc.NumColorAttachments) {
-+      if (rtv && i < Desc.NumColorAttachments && IsColorRenderableFormat(rtv->pixelFormat())) {
-         Desc.ColorAttachmentFormats[i] = state_.OutputMerger.RTVs[i]->pixelFormat();
-       } else {
-         Desc.ColorAttachmentFormats[i] = WMTPixelFormatInvalid;
-diff -ru a/src/dxmt/dxmt_format.cpp b/src/dxmt/dxmt_format.cpp
---- a/src/dxmt/dxmt_format.cpp	2026-12-14 03:01:18.274592326 +0800
-+++ b/src/dxmt/dxmt_format.cpp	2026-12-14 03:01:18.282592486 +0800
-@@ -39,7 +39,7 @@
- FormatCapabilityInspector::Inspect(WMT::Device device) {
-   if (device.supportsFamily(WMTGPUFamilyApple7)) {
-     // Apple 7: M1
--    APPEND_CAP(WMTPixelFormatA8Unorm, ALL_CAP | TEXTURE_BUFFER_ALL_CAP)
-+    APPEND_CAP(WMTPixelFormatA8Unorm, FormatCapability::Filter | TEXTURE_BUFFER_ALL_CAP)
-     APPEND_CAP(WMTPixelFormatR8Unorm, ALL_CAP | TEXTURE_BUFFER_ALL_CAP)
-     APPEND_CAP(WMTPixelFormatR8Unorm_sRGB, ALL_CAP)
-     APPEND_CAP(WMTPixelFormatR8Snorm, ALL_CAP | TEXTURE_BUFFER_READ_OR_WRITE)
-@@ -1503,4 +1503,9 @@
-   }
- }
++          color.attachment = ctx.access<PipelineStage::Pixel>(rtv.Texture, view_id, ResourceAccess::ReadWrite);
+           color.depth_plane = rtv.DepthPlane;
+           color.load_action = WMTLoadActionLoad;
+           color.store_action = WMTStoreActionStore;
+-          info.tile_barrier_pso_key.color_formats[rtv.RenderTargetIndex] = rtv.PixelFormat;
++          info.tile_barrier_pso_key.color_formats[rtv.RenderTargetIndex] = pixel_format;
+         };
  
--} // namespace dxmt
-\ No newline at end of file
-+bool
-+IsColorRenderableFormat(WMTPixelFormat format) {
-+  return format != WMTPixelFormatA8Unorm;
+         if (dsv.Texture.ptr()) {
+diff -ru a/src/d3d11/d3d11_pipeline.cpp b/src/d3d11/d3d11_pipeline.cpp
+--- a/src/d3d11/d3d11_pipeline.cpp	2026-12-14 16:14:55.038232578 +0800
++++ b/src/d3d11/d3d11_pipeline.cpp	2026-12-14 16:15:46.672177354 +0800
+@@ -43,7 +43,8 @@
+           pDesc->SampleMask, pDesc->BlendState->IsDualSourceBlending(),
+           depth_stencil_format == WMTPixelFormatInvalid,
+           unorm_output_reg_mask, uint_output_reg_mask,
+-          sint_output_reg_mask});
++          sint_output_reg_mask,
++          A8RenderTargetMask(pDesc->ColorAttachmentFormats, num_rtvs)});
+       ps_valid_render_targets = pDesc->PixelShader->reflection().PSValidRenderTargets;
+       ps_uint_output_registers = pDesc->PixelShader->reflection().PSUintOutputRegisterMask;
+       ps_sint_output_registers = pDesc->PixelShader->reflection().PSSintOutputRegisterMask;
+@@ -99,6 +100,7 @@
+     if (pBlendState) {
+       pBlendState->SetupMetalPipelineDescriptor((WMTRenderPipelineBlendInfo *)&info, num_rtvs, ps_valid_render_targets);
+     }
++    RemapA8ColorAttachments(info, num_rtvs);
+ 
+     info.input_primitive_topology = topology_class;
+     info.raster_sample_count = SampleCount;
+diff -ru a/src/d3d11/d3d11_pipeline.hpp b/src/d3d11/d3d11_pipeline.hpp
+--- a/src/d3d11/d3d11_pipeline.hpp	2026-12-14 16:14:52.178175273 +0800
++++ b/src/d3d11/d3d11_pipeline.hpp	2026-12-14 16:15:46.671684578 +0800
+@@ -142,6 +142,43 @@
+ 
+ namespace dxmt {
+ 
++/* A8Unorm is not a color-renderable format on Apple GPUs, so an A8 RTV is
++ * rendered through an R8Unorm view of the same memory: the pixel shader
++ * writes alpha into red (alpha_to_red_output_reg_mask), and the alpha
++ * blend equation and write mask move to the red channel. */
++template <typename PipelineInfo>
++inline void
++RemapA8ColorAttachments(PipelineInfo &info, unsigned num_rtvs) {
++  for (unsigned i = 0; i < num_rtvs; i++) {
++    auto &color = info.colors[i];
++    if (color.pixel_format != WMTPixelFormatA8Unorm)
++      continue;
++    color.pixel_format = WMTPixelFormatR8Unorm;
++    color.write_mask = (color.write_mask & WMTColorWriteMaskAlpha) ? WMTColorWriteMaskRed : WMTColorWriteMaskNone;
++    auto to_red = [](WMTBlendFactor factor) {
++      switch (factor) {
++      case WMTBlendFactorDestinationAlpha:
++        return WMTBlendFactorDestinationColor;
++      case WMTBlendFactorOneMinusDestinationAlpha:
++        return WMTBlendFactorOneMinusDestinationColor;
++      default:
++        return factor;
++      }
++    };
++    color.rgb_blend_operation = color.alpha_blend_operation;
++    color.src_rgb_blend_factor = to_red(color.src_alpha_blend_factor);
++    color.dst_rgb_blend_factor = to_red(color.dst_alpha_blend_factor);
++  }
 +}
 +
-+} // namespace dxmt
-diff -ru a/src/dxmt/dxmt_format.hpp b/src/dxmt/dxmt_format.hpp
---- a/src/dxmt/dxmt_format.hpp	2026-12-14 03:01:18.278592406 +0800
-+++ b/src/dxmt/dxmt_format.hpp	2026-12-14 03:01:18.282592486 +0800
-@@ -117,6 +117,9 @@
- 
- bool IsUnorm8RenderTargetFormat(WMTPixelFormat format);
- 
-+/* Formats Metal rejects as a color attachment on every GPU (A8Unorm is filter-only). */
-+bool IsColorRenderableFormat(WMTPixelFormat format);
++inline uint32_t
++A8RenderTargetMask(const WMTPixelFormat *formats, unsigned num_rtvs) {
++  uint32_t mask = 0;
++  for (unsigned i = 0; i < num_rtvs; i++)
++    mask |= uint32_t(formats[i] == WMTPixelFormatA8Unorm) << i;
++  return mask;
++}
 +
- bool IsIntegerFormat(WMTPixelFormat format);
+ /* D3D11 leaves color writes undefined when the shader output and RTV
+  * component types mismatch; Metal instead fails pipeline creation.
+  * Drop only writes a mismatch can actually reach: float-declared
+diff -ru a/src/d3d11/d3d11_pipeline_gs.cpp b/src/d3d11/d3d11_pipeline_gs.cpp
+--- a/src/d3d11/d3d11_pipeline_gs.cpp	2026-12-14 16:14:56.054252936 +0800
++++ b/src/d3d11/d3d11_pipeline_gs.cpp	2026-12-14 16:15:46.672483960 +0800
+@@ -61,7 +61,8 @@
+           pDesc->SampleMask, pDesc->BlendState->IsDualSourceBlending(),
+           depth_stencil_format == WMTPixelFormatInvalid,
+           unorm_output_reg_mask, uint_output_reg_mask,
+-          sint_output_reg_mask});
++          sint_output_reg_mask,
++          A8RenderTargetMask(pDesc->ColorAttachmentFormats, num_rtvs)});
+       ps_valid_render_targets = pDesc->PixelShader->reflection().PSValidRenderTargets;
+       ps_uint_output_registers = pDesc->PixelShader->reflection().PSUintOutputRegisterMask;
+       ps_sint_output_registers = pDesc->PixelShader->reflection().PSSintOutputRegisterMask;
+@@ -139,6 +140,7 @@
+     if (pBlendState) {
+       pBlendState->SetupMetalPipelineDescriptor((WMTRenderPipelineBlendInfo *)&info, num_rtvs, ps_valid_render_targets);
+     }
++    RemapA8ColorAttachments(info, num_rtvs);
  
- void SanitizeRTVClearColor(WMTPixelFormat format, WMTClearColor &color);
+     info.raster_sample_count = SampleCount;
+ 
+diff -ru a/src/d3d11/d3d11_pipeline_ts.cpp b/src/d3d11/d3d11_pipeline_ts.cpp
+--- a/src/d3d11/d3d11_pipeline_ts.cpp	2026-12-14 16:14:56.658265038 +0800
++++ b/src/d3d11/d3d11_pipeline_ts.cpp	2026-12-14 16:15:46.672795839 +0800
+@@ -81,7 +81,8 @@
+           pDesc->SampleMask, pDesc->BlendState->IsDualSourceBlending(),
+           depth_stencil_format == WMTPixelFormatInvalid,
+           unorm_output_reg_mask, uint_output_reg_mask,
+-          sint_output_reg_mask});
++          sint_output_reg_mask,
++          A8RenderTargetMask(pDesc->ColorAttachmentFormats, num_rtvs)});
+       ps_valid_render_targets = pDesc->PixelShader->reflection().PSValidRenderTargets;
+       ps_uint_output_registers = pDesc->PixelShader->reflection().PSUintOutputRegisterMask;
+       ps_sint_output_registers = pDesc->PixelShader->reflection().PSSintOutputRegisterMask;
+@@ -166,6 +167,7 @@
+       pBlendState->SetupMetalPipelineDescriptor(
+           (WMTRenderPipelineBlendInfo *)&info, num_rtvs, ps_valid_render_targets);
+     }
++    RemapA8ColorAttachments(info, num_rtvs);
+ 
+     info.raster_sample_count = SampleCount;
+     // so far it's a fixed constant
+diff -ru a/src/d3d11/d3d11_resource_helper.cpp b/src/d3d11/d3d11_resource_helper.cpp
+--- a/src/d3d11/d3d11_resource_helper.cpp	2026-12-14 16:14:58.258297097 +0800
++++ b/src/d3d11/d3d11_resource_helper.cpp	2026-12-14 16:15:46.673268830 +0800
+@@ -366,6 +366,12 @@
+     // decoder not supported: D3D11_BIND_DECODER, D3D11_BIND_VIDEO_ENCODER
+   }
+ 
++  if (metal_format.PixelFormat == WMTPixelFormatA8Unorm &&
++      (BindFlags & D3D11_BIND_RENDER_TARGET)) {
++    // rendered and cleared through an R8Unorm view, see RemapA8ColorAttachments
++    metal_usage |= WMTTextureUsagePixelFormatView;
++  }
++
+   if (metal_format.Flag & MTL_DXGI_FORMAT_TYPELESS) {
+     // well this is necessary for passing validation layer
+     metal_usage |= WMTTextureUsagePixelFormatView;
+diff -ru a/src/d3d11/d3d11_shader.cpp b/src/d3d11/d3d11_shader.cpp
+--- a/src/d3d11/d3d11_shader.cpp	2026-12-14 16:14:51.270157079 +0800
++++ b/src/d3d11/d3d11_shader.cpp	2026-12-14 16:15:20.212037248 +0800
+@@ -172,6 +172,7 @@
+   h.update(variant.unorm_output_reg_mask);
+   h.update(variant.uint_output_reg_mask);
+   h.update(variant.sint_output_reg_mask);
++  h.update(variant.alpha_to_red_output_reg_mask);
+   h.update(variant.dual_source_blending);
+   h.update(variant.disable_depth_output);
+   auto variant_digest = h.final();
+@@ -187,6 +188,7 @@
+     data.unorm_output_reg_mask = variant.unorm_output_reg_mask;
+     data.uint_output_reg_mask = variant.uint_output_reg_mask;
+     data.sint_output_reg_mask = variant.sint_output_reg_mask;
++    data.alpha_to_red_output_reg_mask = variant.alpha_to_red_output_reg_mask;
+ 
+     sm50_bitcode_t compile_result = nullptr;
+     sm50_error_t sm50_err = nullptr;
+diff -ru a/src/d3d11/d3d11_shader.hpp b/src/d3d11/d3d11_shader.hpp
+--- a/src/d3d11/d3d11_shader.hpp	2026-12-14 16:14:50.638144416 +0800
++++ b/src/d3d11/d3d11_shader.hpp	2026-12-14 16:15:20.210035966 +0800
+@@ -106,8 +106,10 @@
+   uint32_t unorm_output_reg_mask;
+   uint32_t uint_output_reg_mask;
+   uint32_t sint_output_reg_mask;
++  uint32_t alpha_to_red_output_reg_mask;
+   bool operator==(const this_type &rhs) const {
+     return sample_mask == rhs.sample_mask &&
++           alpha_to_red_output_reg_mask == rhs.alpha_to_red_output_reg_mask &&
+            dual_source_blending == rhs.dual_source_blending &&
+            disable_depth_output == rhs.disable_depth_output &&
+            unorm_output_reg_mask == rhs.unorm_output_reg_mask &&
