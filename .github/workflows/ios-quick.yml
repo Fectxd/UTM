@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - 'ios-shm-fallback'
+      - 'ios-a8v43-arm'
   workflow_dispatch:
     inputs:
       sysroot_artifact_id:
@@ -15,7 +16,7 @@ concurrency:
 jobs:
   build:
     name: Build and package iOS
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 300
     steps:
       - name: Checkout
