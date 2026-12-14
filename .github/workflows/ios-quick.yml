@@ -104,15 +104,15 @@ jobs:
           mkdir -p out/ipa out/hv
           ./scripts/package.sh ipa UTM.xcarchive out/ipa
           ./scripts/package.sh ipa-hv UTM.xcarchive out/hv
-          mv out/ipa/UTM.ipa UTM-a8v2.ipa
-          mv out/hv/UTM.ipa UTM-HV-a8v2.ipa
-      - name: Upload UTM-a8v2.ipa
+          mv out/ipa/UTM.ipa UTM-a8v3.ipa
+          mv out/hv/UTM.ipa UTM-HV-a8v3.ipa
+      - name: Upload UTM-a8v3.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: UTM-a8v2.ipa
-          path: UTM-a8v2.ipa
-      - name: Upload UTM-HV-a8v2.ipa
+          name: UTM-a8v3.ipa
+          path: UTM-a8v3.ipa
+      - name: Upload UTM-HV-a8v3.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: UTM-HV-a8v2.ipa
-          path: UTM-HV-a8v2.ipa
+          name: UTM-HV-a8v3.ipa
+          path: UTM-HV-a8v3.ipa

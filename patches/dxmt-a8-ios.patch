@@ -105,6 +105,15 @@ diff -ru a/src/airconv/dxbc_signature.cpp b/src/airconv/dxbc_signature.cpp
              ctx.unorm_output_reg_mask & (1 << reg))
            ctx.epilogue >> pop_output_reg_fix_unorm(reg, mask, assigned_index);
          else
+Only in b/src: d3d10
+Only in b/src/d3d11: d3d11.cpp
+Only in b/src/d3d11: d3d11_annotation.hpp
+Only in b/src/d3d11: d3d11_buffer.cpp
+Only in b/src/d3d11: d3d11_class_linkage.cpp
+Only in b/src/d3d11: d3d11_class_linkage.hpp
+Only in b/src/d3d11: d3d11_context.hpp
+Only in b/src/d3d11: d3d11_context_def.cpp
+Only in b/src/d3d11: d3d11_context_imm.cpp
 diff -ru a/src/d3d11/d3d11_context_impl.cpp b/src/d3d11/d3d11_context_impl.cpp
 --- a/src/d3d11/d3d11_context_impl.cpp	2026-12-14 16:14:57.598283872 +0800
 +++ b/src/d3d11/d3d11_context_impl.cpp	2026-12-14 16:15:46.678732336 +0800
@@ -144,6 +153,21 @@ diff -ru a/src/d3d11/d3d11_context_impl.cpp b/src/d3d11/d3d11_context_impl.cpp
          };
  
          if (dsv.Texture.ptr()) {
+Only in b/src/d3d11: d3d11_context_state.hpp
+Only in b/src/d3d11: d3d11_device.cpp
+Only in b/src/d3d11: d3d11_device.hpp
+Only in b/src/d3d11: d3d11_device_child.hpp
+Only in b/src/d3d11: d3d11_enumerable.cpp
+Only in b/src/d3d11: d3d11_enumerable.hpp
+Only in b/src/d3d11: d3d11_fence.cpp
+Only in b/src/d3d11: d3d11_fence.hpp
+Only in b/src/d3d11: d3d11_input_layout.cpp
+Only in b/src/d3d11: d3d11_input_layout.hpp
+Only in b/src/d3d11: d3d11_inspection.cpp
+Only in b/src/d3d11: d3d11_inspection.hpp
+Only in b/src/d3d11: d3d11_interfaces.hpp
+Only in b/src/d3d11: d3d11_multithread.cpp
+Only in b/src/d3d11: d3d11_multithread.hpp
 diff -ru a/src/d3d11/d3d11_pipeline.cpp b/src/d3d11/d3d11_pipeline.cpp
 --- a/src/d3d11/d3d11_pipeline.cpp	2026-12-14 16:14:55.038232578 +0800
 +++ b/src/d3d11/d3d11_pipeline.cpp	2026-12-14 16:15:46.672177354 +0800
@@ -212,6 +236,8 @@ diff -ru a/src/d3d11/d3d11_pipeline.hpp b/src/d3d11/d3d11_pipeline.hpp
  /* D3D11 leaves color writes undefined when the shader output and RTV
   * component types mismatch; Metal instead fails pipeline creation.
   * Drop only writes a mismatch can actually reach: float-declared
+Only in b/src/d3d11: d3d11_pipeline_cache.cpp
+Only in b/src/d3d11: d3d11_pipeline_cache.hpp
 diff -ru a/src/d3d11/d3d11_pipeline_gs.cpp b/src/d3d11/d3d11_pipeline_gs.cpp
 --- a/src/d3d11/d3d11_pipeline_gs.cpp	2026-12-14 16:14:56.054252936 +0800
 +++ b/src/d3d11/d3d11_pipeline_gs.cpp	2026-12-14 16:15:46.672483960 +0800
@@ -254,6 +280,9 @@ diff -ru a/src/d3d11/d3d11_pipeline_ts.cpp b/src/d3d11/d3d11_pipeline_ts.cpp
  
      info.raster_sample_count = SampleCount;
      // so far it's a fixed constant
+Only in b/src/d3d11: d3d11_query.cpp
+Only in b/src/d3d11: d3d11_query.hpp
+Only in b/src/d3d11: d3d11_resource.hpp
 diff -ru a/src/d3d11/d3d11_resource_helper.cpp b/src/d3d11/d3d11_resource_helper.cpp
 --- a/src/d3d11/d3d11_resource_helper.cpp	2026-12-14 16:14:58.258297097 +0800
 +++ b/src/d3d11/d3d11_resource_helper.cpp	2026-12-14 16:15:46.673268830 +0800
@@ -270,6 +299,8 @@ diff -ru a/src/d3d11/d3d11_resource_helper.cpp b/src/d3d11/d3d11_resource_helper
    if (metal_format.Flag & MTL_DXGI_FORMAT_TYPELESS) {
      // well this is necessary for passing validation layer
      metal_usage |= WMTTextureUsagePixelFormatView;
+Only in b/src/d3d11: d3d11_resource_staging.cpp
+Only in b/src/d3d11: d3d11_resource_view_helper.cpp
 diff -ru a/src/d3d11/d3d11_shader.cpp b/src/d3d11/d3d11_shader.cpp
 --- a/src/d3d11/d3d11_shader.cpp	2026-12-14 16:14:51.270157079 +0800
 +++ b/src/d3d11/d3d11_shader.cpp	2026-12-14 16:15:20.212037248 +0800
@@ -303,3 +334,111 @@ diff -ru a/src/d3d11/d3d11_shader.hpp b/src/d3d11/d3d11_shader.hpp
             dual_source_blending == rhs.dual_source_blending &&
             disable_depth_output == rhs.disable_depth_output &&
             unorm_output_reg_mask == rhs.unorm_output_reg_mask &&
+Only in b/src/d3d11: d3d11_state_object.cpp
+Only in b/src/d3d11: d3d11_state_object.hpp
+Only in b/src/d3d11: d3d11_swapchain.cpp
+Only in b/src/d3d11: d3d11_swapchain.hpp
+Only in b/src/d3d11: d3d11_texture.cpp
+Only in b/src/d3d11: d3d11_texture.hpp
+Only in b/src/d3d11: d3d11_texture_device.cpp
+Only in b/src/d3d11: d3d11_texture_dynamic.cpp
+Only in b/src/d3d11: d3d11_texture_linear.cpp
+Only in b/src/d3d11: d3d11_texture_shared_native.cpp
+Only in b/src/d3d11: d3d11_texture_shared_native.hpp
+Only in b/src/d3d11: d3d11_view.hpp
+Only in b/src/dxmt: dxmt_allocation.cpp
+Only in b/src/dxmt: dxmt_allocation.hpp
+Only in b/src/dxmt: dxmt_bc_emulation.cpp
+Only in b/src/dxmt: dxmt_bc_emulation.hpp
+Only in b/src/dxmt: dxmt_binding_set.hpp
+Only in b/src/dxmt: dxmt_buffer.cpp
+Only in b/src/dxmt: dxmt_buffer.hpp
+Only in b/src/dxmt: dxmt_capture.cpp
+Only in b/src/dxmt: dxmt_capture.hpp
+diff -ru a/src/dxmt/dxmt_command.cpp b/src/dxmt/dxmt_command.cpp
+--- a/src/dxmt/dxmt_command.cpp	2026-12-14 18:34:19.266516093 +0800
++++ b/src/dxmt/dxmt_command.cpp	2026-12-14 18:34:19.320335622 +0800
+@@ -144,6 +144,13 @@
+   // enforce array render target for now
+   view = texture->checkViewUseArray(view, true);
+ 
++  // A8Unorm is not color-renderable on Apple GPUs: clear alpha through an R8Unorm view
++  clearing_alpha_to_red_ = format == WMTPixelFormatA8Unorm;
++  if (clearing_alpha_to_red_) {
++    view = texture->checkViewUseFormat(view, WMTPixelFormatR8Unorm);
++    format = WMTPixelFormatR8Unorm;
++  }
++
+   if (!pso_cache_.contains(format)) {
+     WMTRenderPipelineInfo pipeline_info;
+     WMT::InitializeRenderPipelineInfo(pipeline_info);
+@@ -231,7 +238,12 @@
+   auto &setcolor = ctx_.encodeRenderCommand<wmtcmd_render_setbytes>();
+   setcolor.type = WMTRenderCommandSetFragmentBytes;
+   void *temp = ctx_.allocate_cpu_heap(sizeof(color), 16);
+-  memcpy(temp, color.data(), sizeof(color));
++  if (clearing_alpha_to_red_) {
++    const std::array<float, 4> red = {color[3], 0.0f, 0.0f, 0.0f};
++    memcpy(temp, red.data(), sizeof(red));
++  } else {
++    memcpy(temp, color.data(), sizeof(color));
++  }
+   setcolor.bytes.set(temp);
+   setcolor.length = sizeof(color);
+   setcolor.index = kCustomBufferArgumentIndex0;
+diff -ru a/src/dxmt/dxmt_command.hpp b/src/dxmt/dxmt_command.hpp
+--- a/src/dxmt/dxmt_command.hpp	2026-12-14 18:34:19.270516174 +0800
++++ b/src/dxmt/dxmt_command.hpp	2026-12-14 18:34:19.294606740 +0800
+@@ -227,6 +227,7 @@
+   std::unordered_map<WMTPixelFormat, WMT::Reference<WMT::RenderPipelineState>> pso_cache_;
+   Rc<Texture> clearing_texture_;
+   TextureViewKey clearing_texture_view_;
++  bool clearing_alpha_to_red_ = false;
+ };
+ 
+ class DepthStencilBlitContext {
+Only in b/src/dxmt: dxmt_command_constants.hpp
+Only in b/src/dxmt: dxmt_command_list.hpp
+Only in b/src/dxmt: dxmt_command_queue.cpp
+Only in b/src/dxmt: dxmt_command_queue.hpp
+Only in b/src/dxmt: dxmt_context.cpp
+Only in b/src/dxmt: dxmt_context.hpp
+Only in b/src/dxmt: dxmt_counter.cpp
+Only in b/src/dxmt: dxmt_counter.hpp
+Only in b/src/dxmt: dxmt_deptrack.cpp
+Only in b/src/dxmt: dxmt_deptrack.hpp
+Only in b/src/dxmt: dxmt_device.cpp
+Only in b/src/dxmt: dxmt_device.hpp
+Only in b/src/dxmt: dxmt_dynamic.cpp
+Only in b/src/dxmt: dxmt_dynamic.hpp
+Only in b/src/dxmt: dxmt_fence.cpp
+Only in b/src/dxmt: dxmt_fence.hpp
+Only in b/src/dxmt: dxmt_format.cpp
+Only in b/src/dxmt: dxmt_format.hpp
+Only in b/src/dxmt: dxmt_hud_state.cpp
+Only in b/src/dxmt: dxmt_hud_state.hpp
+Only in b/src/dxmt: dxmt_info.cpp
+Only in b/src/dxmt: dxmt_info.hpp
+Only in b/src/dxmt: dxmt_names.cpp
+Only in b/src/dxmt: dxmt_names.hpp
+Only in b/src/dxmt: dxmt_occlusion_query.hpp
+Only in b/src/dxmt: dxmt_presenter.cpp
+Only in b/src/dxmt: dxmt_presenter.hpp
+Only in b/src/dxmt: dxmt_residency.hpp
+Only in b/src/dxmt: dxmt_resource_initializer.cpp
+Only in b/src/dxmt: dxmt_resource_initializer.hpp
+Only in b/src/dxmt: dxmt_ring_bump_allocator.hpp
+Only in b/src/dxmt: dxmt_sampler.cpp
+Only in b/src/dxmt: dxmt_sampler.hpp
+Only in b/src/dxmt: dxmt_scaler.cpp
+Only in b/src/dxmt: dxmt_scaler.hpp
+Only in b/src/dxmt: dxmt_shader_cache.cpp
+Only in b/src/dxmt: dxmt_shader_cache.hpp
+Only in b/src/dxmt: dxmt_staging.cpp
+Only in b/src/dxmt: dxmt_staging.hpp
+Only in b/src/dxmt: dxmt_statistics.hpp
+Only in b/src/dxmt: dxmt_subresource.cpp
+Only in b/src/dxmt: dxmt_subresource.hpp
+Only in b/src/dxmt: dxmt_tasks.hpp
+Only in b/src/dxmt: dxmt_texture.cpp
+Only in b/src/dxmt: dxmt_texture.hpp
