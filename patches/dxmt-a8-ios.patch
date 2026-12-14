@@ -164,7 +164,19 @@ diff -ru a/src/d3d11/d3d11_context_impl.cpp b/src/d3d11/d3d11_context_impl.cpp
  
          if (dsv.Texture.ptr()) {
 Only in b/src/d3d11: d3d11_context_state.hpp
-Only in b/src/d3d11: d3d11_device.cpp
+diff -ru a/src/d3d11/d3d11_device.cpp b/src/d3d11/d3d11_device.cpp
+--- a/src/d3d11/d3d11_device.cpp	2026-12-14 23:04:47.927105991 +0800
++++ b/src/d3d11/d3d11_device.cpp	2026-12-14 23:04:47.966643492 +0800
+@@ -840,6 +840,9 @@
+     // seems some pixel format doesn't support MSAA
+     // https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf
+ 
++    if (desc.PixelFormat == WMTPixelFormatA8Unorm && SampleCount > 1)
++      return S_OK; // Metal has no multisample A8Unorm textures
++
+     if (GetMTLDevice().supportsTextureSampleCount(SampleCount)) {
+       *pNumQualityLevels = 1; // always 1: in metal there is no concept of
+                               // Quality Level (so is it in vulkan iirc)
 Only in b/src/d3d11: d3d11_device.hpp
 Only in b/src/d3d11: d3d11_device_child.hpp
 Only in b/src/d3d11: d3d11_enumerable.cpp
@@ -298,7 +310,7 @@ Only in b/src/d3d11: d3d11_query.hpp
 Only in b/src/d3d11: d3d11_resource.hpp
 diff -ru a/src/d3d11/d3d11_resource_helper.cpp b/src/d3d11/d3d11_resource_helper.cpp
 --- a/src/d3d11/d3d11_resource_helper.cpp	2026-12-14 16:14:58.258297097 +0800
-+++ b/src/d3d11/d3d11_resource_helper.cpp	2026-12-14 18:58:26.505131950 +0800
++++ b/src/d3d11/d3d11_resource_helper.cpp	2026-12-14 23:04:47.967340608 +0800
 @@ -366,6 +366,11 @@
      // decoder not supported: D3D11_BIND_DECODER, D3D11_BIND_VIDEO_ENCODER
    }
@@ -311,6 +323,17 @@ diff -ru a/src/d3d11/d3d11_resource_helper.cpp b/src/d3d11/d3d11_resource_helper
    if (metal_format.Flag & MTL_DXGI_FORMAT_TYPELESS) {
      // well this is necessary for passing validation layer
      metal_usage |= WMTTextureUsagePixelFormatView;
+@@ -432,6 +437,10 @@
+       }
+     } else {
+       if (SampleCount > 1) {
++        if (metal_format.PixelFormat == WMTPixelFormatA8Unorm) {
++          ERR("CreateMTLTextureDescriptorInternal: multisample A8_UNORM is not supported.");
++          return E_INVALIDARG;
++        }
+         if (!pDevice->GetMTLDevice().supportsTextureSampleCount(SampleCount)) {
+           ERR("CreateMTLTextureDescriptorInternal: sample count ", SampleCount,
+               " is not supported.");
 Only in b/src/d3d11: d3d11_resource_staging.cpp
 Only in b/src/d3d11: d3d11_resource_view_helper.cpp
 diff -ru a/src/d3d11/d3d11_shader.cpp b/src/d3d11/d3d11_shader.cpp
@@ -425,7 +448,22 @@ Only in b/src/dxmt: dxmt_dynamic.cpp
 Only in b/src/dxmt: dxmt_dynamic.hpp
 Only in b/src/dxmt: dxmt_fence.cpp
 Only in b/src/dxmt: dxmt_fence.hpp
-Only in b/src/dxmt: dxmt_format.cpp
+diff -ru a/src/dxmt/dxmt_format.cpp b/src/dxmt/dxmt_format.cpp
+--- a/src/dxmt/dxmt_format.cpp	2026-12-14 23:04:57.527294624 +0800
++++ b/src/dxmt/dxmt_format.cpp	2026-12-14 23:04:47.965172638 +0800
+@@ -39,7 +39,11 @@
+ FormatCapabilityInspector::Inspect(WMT::Device device) {
+   if (device.supportsFamily(WMTGPUFamilyApple7)) {
+     // Apple 7: M1
+-    APPEND_CAP(WMTPixelFormatA8Unorm, ALL_CAP | TEXTURE_BUFFER_ALL_CAP)
++    // A8Unorm can't be a multisample texture (Metal rejects the descriptor)
++    APPEND_CAP(
++        WMTPixelFormatA8Unorm, FormatCapability::Filter | FormatCapability::Write | FormatCapability::Color |
++                                   FormatCapability::Blend | FormatCapability::Sparse | TEXTURE_BUFFER_ALL_CAP
++    )
+     APPEND_CAP(WMTPixelFormatR8Unorm, ALL_CAP | TEXTURE_BUFFER_ALL_CAP)
+     APPEND_CAP(WMTPixelFormatR8Unorm_sRGB, ALL_CAP)
+     APPEND_CAP(WMTPixelFormatR8Snorm, ALL_CAP | TEXTURE_BUFFER_READ_OR_WRITE)
 Only in b/src/dxmt: dxmt_format.hpp
 Only in b/src/dxmt: dxmt_hud_state.cpp
 Only in b/src/dxmt: dxmt_hud_state.hpp
