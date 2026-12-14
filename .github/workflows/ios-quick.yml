@@ -31,6 +31,8 @@ jobs:
           sudo xcode-select -s "$XC"
           xcodebuild -version
           xcodebuild -showsdks | grep -i iphoneos
+          xcodebuild -downloadComponent MetalToolchain || sudo xcodebuild -downloadComponent MetalToolchain
+          xcrun -sdk iphoneos metal --version
       - name: Download upstream sysroot
         env:
           GH_TOKEN: ${{ secrets.UPSTREAM_TOKEN || secrets.GITHUB_TOKEN }}
