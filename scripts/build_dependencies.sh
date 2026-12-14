@@ -1181,6 +1181,12 @@ echo "${GREEN}Starting build for ${PLATFORM_FAMILY_NAME} ${ARCH} [${NCPU} jobs]$
 if [ -n "$DXMT_ONLY" ]; then
     echo "${GREEN}DXMT_ONLY: rebuilding DXMT into the existing sysroot${NC}"
     [ -d "$BUILD_DIR" ] || mkdir -p "$BUILD_DIR"
+    # the prebuilt sysroot's host tools are built for the machine that made it
+    if ! "$PREFIX/host/bin/pkg-config" --version >/dev/null 2>&1; then
+        echo "${GREEN}DXMT_ONLY: host pkg-config not runnable here, rebuilding it${NC}"
+        download $PKG_CONFIG_SRC
+        build_pkg_config
+    fi
     export PATH="$PREFIX/host/bin:$PATH"
     export PKG_CONFIG="$PREFIX/host/bin/pkg-config"
     if ! ls "$PREFIX"/lib/libLLVMCore.a >/dev/null 2>&1; then
