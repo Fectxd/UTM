@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - 'ios-shm-fallback'
+      - 'ios-a8v3'
   workflow_dispatch:
     inputs:
       sysroot_artifact_id:
