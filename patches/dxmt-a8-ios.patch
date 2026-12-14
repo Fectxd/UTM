@@ -201,8 +201,8 @@ diff -ru a/src/d3d11/d3d11_pipeline.cpp b/src/d3d11/d3d11_pipeline.cpp
      info.raster_sample_count = SampleCount;
 diff -ru a/src/d3d11/d3d11_pipeline.hpp b/src/d3d11/d3d11_pipeline.hpp
 --- a/src/d3d11/d3d11_pipeline.hpp	2026-12-14 16:14:52.178175273 +0800
-+++ b/src/d3d11/d3d11_pipeline.hpp	2026-12-14 16:15:46.671684578 +0800
-@@ -142,6 +142,43 @@
++++ b/src/d3d11/d3d11_pipeline.hpp	2026-12-14 20:54:44.706225446 +0800
+@@ -142,6 +142,46 @@
  
  namespace dxmt {
  
@@ -225,6 +225,9 @@ diff -ru a/src/d3d11/d3d11_pipeline.hpp b/src/d3d11/d3d11_pipeline.hpp
 +        return WMTBlendFactorDestinationColor;
 +      case WMTBlendFactorOneMinusDestinationAlpha:
 +        return WMTBlendFactorOneMinusDestinationColor;
++      case WMTBlendFactorSourceAlphaSaturated:
++        /* defined as 1 for the alpha channel */
++        return WMTBlendFactorOne;
 +      default:
 +        return factor;
 +      }
