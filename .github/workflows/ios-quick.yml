@@ -47,7 +47,19 @@ jobs:
         run: |
           S=sysroot-ios-arm64
           ls $S; ls $S/host/bin 2>/dev/null | head; ls $S/lib | head -50; ls $S/lib/pkgconfig 2>/dev/null | head -80; ls $S/lib | grep -ciE 'libLLVM' || true; ls -d $S/include/llvm $S/Frameworks/dxmt-native.framework 2>/dev/null || true
+      - name: Restore rebuilt DXMT
+        id: dxmt-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: dxmt-native.framework
+          key: dxmt-ios-arm64-${{ hashFiles('patches/dxmt-*.patch', 'scripts/build_dependencies.sh') }}
+      - name: Use cached DXMT
+        if: steps.dxmt-cache.outputs.cache-hit == 'true'
+        run: |
+          rm -rf sysroot-ios-arm64/Frameworks/dxmt-native.framework
+          cp -R dxmt-native.framework sysroot-ios-arm64/Frameworks/
       - name: Rebuild DXMT only (A8Unorm render target fix)
+        if: steps.dxmt-cache.outputs.cache-hit != 'true'
         run: |
           brew install bison pkg-config gettext glib-utils meson ninja cmake || true
           pip3 install --break-system-packages --user six pyparsing pyyaml setuptools distlib mako || true
@@ -58,6 +70,15 @@ jobs:
           DXMT_ONLY=1 ./scripts/build_dependencies.sh -p ios -a arm64 2>&1 | tee dxmt-build.log | grep -E "error:|Error |DXMT_ONLY|Wrapping|Patching|FAILED" || true
           tail -80 dxmt-build.log
           ls sysroot-ios-arm64/Frameworks/dxmt-native.framework/dxmt-native
+      - name: Save rebuilt DXMT
+        if: steps.dxmt-cache.outputs.cache-hit != 'true'
+        run: cp -R sysroot-ios-arm64/Frameworks/dxmt-native.framework dxmt-native.framework
+      - name: Cache rebuilt DXMT
+        if: steps.dxmt-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: dxmt-native.framework
+          key: dxmt-ios-arm64-${{ hashFiles('patches/dxmt-*.patch', 'scripts/build_dependencies.sh') }}
       - name: Upload DXMT build log
         if: always()
         uses: actions/upload-artifact@v4
