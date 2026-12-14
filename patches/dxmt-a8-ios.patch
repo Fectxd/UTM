@@ -116,8 +116,18 @@ Only in b/src/d3d11: d3d11_context_def.cpp
 Only in b/src/d3d11: d3d11_context_imm.cpp
 diff -ru a/src/d3d11/d3d11_context_impl.cpp b/src/d3d11/d3d11_context_impl.cpp
 --- a/src/d3d11/d3d11_context_impl.cpp	2026-12-14 16:14:57.598283872 +0800
-+++ b/src/d3d11/d3d11_context_impl.cpp	2026-12-14 16:15:46.678732336 +0800
-@@ -4721,7 +4721,13 @@
++++ b/src/d3d11/d3d11_context_impl.cpp	2026-12-14 18:58:26.504052034 +0800
+@@ -1012,6 +1012,9 @@
+             dst_level = DstSubresource % Dst.Texture2DDesc.MipLevels,
+             dst_slice = DstSubresource / Dst.Texture2DDesc.MipLevels, SrcSubresource,
+             format = format_desc.PixelFormat](ArgumentEncodingContext &enc) mutable {
++      // A8Unorm is not color-renderable on Apple GPUs: resolve through R8Unorm views
++      if (format == WMTPixelFormatA8Unorm)
++        format = WMTPixelFormatR8Unorm;
+       TextureViewDescriptor src_desc;
+       src_desc.format = format;
+       src_desc.type = src->textureType();
+@@ -4721,7 +4724,13 @@
  
      EmitOP([texture = pRenderTargetView->texture(), view = pRenderTargetView->viewId(),
            clear_color = std::move(clear_color), array_length = props.RenderTargetArrayLength](ArgumentEncodingContext &enc) mutable {
@@ -132,7 +142,7 @@ diff -ru a/src/d3d11/d3d11_context_impl.cpp b/src/d3d11/d3d11_context_impl.cpp
      });
    }
  
-@@ -4861,11 +4867,18 @@
+@@ -4861,11 +4870,18 @@
              continue;
            }
            auto &color = info.colors[rtv.RenderTargetIndex];
@@ -285,14 +295,13 @@ Only in b/src/d3d11: d3d11_query.hpp
 Only in b/src/d3d11: d3d11_resource.hpp
 diff -ru a/src/d3d11/d3d11_resource_helper.cpp b/src/d3d11/d3d11_resource_helper.cpp
 --- a/src/d3d11/d3d11_resource_helper.cpp	2026-12-14 16:14:58.258297097 +0800
-+++ b/src/d3d11/d3d11_resource_helper.cpp	2026-12-14 16:15:46.673268830 +0800
-@@ -366,6 +366,12 @@
++++ b/src/d3d11/d3d11_resource_helper.cpp	2026-12-14 18:58:26.505131950 +0800
+@@ -366,6 +366,11 @@
      // decoder not supported: D3D11_BIND_DECODER, D3D11_BIND_VIDEO_ENCODER
    }
  
-+  if (metal_format.PixelFormat == WMTPixelFormatA8Unorm &&
-+      (BindFlags & D3D11_BIND_RENDER_TARGET)) {
-+    // rendered and cleared through an R8Unorm view, see RemapA8ColorAttachments
++  if (metal_format.PixelFormat == WMTPixelFormatA8Unorm) {
++    // rendered, cleared and resolved through an R8Unorm view, see RemapA8ColorAttachments
 +    metal_usage |= WMTTextureUsagePixelFormatView;
 +  }
 +
