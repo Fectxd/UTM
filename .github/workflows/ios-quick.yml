@@ -96,6 +96,10 @@ jobs:
           pip3 install --break-system-packages --user six pyparsing pyyaml setuptools distlib mako tomli || true
           rm -f /usr/local/lib/pkgconfig/*.pc
           export PATH="$(brew --prefix bison)/bin:$PATH"
+          # the upstream sysroot's .pc files point at the upstream runner path
+          grep -l "sysroot-iOS-arm64" sysroot-ios-arm64/lib/pkgconfig/*.pc sysroot-ios-arm64/share/pkgconfig/*.pc 2>/dev/null | \
+            xargs sed -i '' -E "s#/Users/runner/[^ ]*/sysroot-iOS-arm64#$PWD/sysroot-ios-arm64#g"
+          grep -h "^prefix" sysroot-ios-arm64/lib/pkgconfig/glib-2.0.pc
           set -o pipefail
           QEMU_ONLY=1 ./scripts/build_dependencies.sh -p ios -a arm64 > qemu-build.log 2>&1 || { tail -150 qemu-build.log; exit 1; }
           grep -E "Patching|QEMU_ONLY|Wrapping" qemu-build.log; tail -30 qemu-build.log
