@@ -310,13 +310,13 @@ import Virtualization // for getting network interfaces
                         "edid=on"
                     }
                     if display.isGLSupported && isVulkanSupported {
-                        "hostmem=8G"
+                        gpuHostmemArgument
                         "blob=true"
                         "venus=true"
                     }
                     if display.isGLSupported && isNeptuneSupported {
                         if !isVulkanSupported {
-                            "hostmem=8G"
+                            gpuHostmemArgument
                             "blob=true"
                         }
                         "neptune=true"
@@ -328,6 +328,17 @@ import Virtualization // for getting network interfaces
                 }
             }
         }
+    }
+
+    /// Size of the virtio-gpu host-visible memory window. Windows treats it as dedicated video
+    /// memory and budgets allocations against it; on iOS that memory comes out of the same few
+    /// GB the whole app may use, so advertise much less than on macOS.
+    private var gpuHostmemArgument: String {
+        #if os(macOS)
+        "hostmem=8G"
+        #else
+        "hostmem=1G"
+        #endif
     }
 
     private var isGLSupported: Bool {
