@@ -2,7 +2,7 @@ name: iOS quick build (prebuilt upstream sysroot)
 on:
   push:
     branches:
-      - 'ios-shm-fallback'
+      - 'ios-blobalign'
   workflow_dispatch:
     inputs:
       sysroot_artifact_id:
@@ -90,7 +90,7 @@ jobs:
           name: dxmt-build-log-${{ matrix.runner }}
           path: dxmt-build.log
           if-no-files-found: ignore
-      - name: Rebuild QEMU only (hvf 16K blob mapping experiment)
+      - name: Rebuild QEMU only (hvf 16K + virtio-gpu blob alignment)
         run: |
           brew install bison pkg-config gettext glib-utils meson ninja cmake || true
           pip3 install --break-system-packages --user six pyparsing pyyaml setuptools distlib mako tomli || true
@@ -128,15 +128,15 @@ jobs:
           mkdir -p out/ipa out/hv
           ./scripts/package.sh ipa UTM.xcarchive out/ipa
           ./scripts/package.sh ipa-hv UTM.xcarchive out/hv
-          mv out/ipa/UTM.ipa UTM-hv16k.ipa
-          mv out/hv/UTM.ipa UTM-HV-hv16k.ipa
-      - name: Upload UTM-hv16k.ipa
+          mv out/ipa/UTM.ipa UTM-blobalign.ipa
+          mv out/hv/UTM.ipa UTM-HV-blobalign.ipa
+      - name: Upload UTM-blobalign.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: UTM-hv16k-${{ matrix.runner }}.ipa
-          path: UTM-hv16k.ipa
-      - name: Upload UTM-HV-hv16k.ipa
+          name: UTM-blobalign-${{ matrix.runner }}.ipa
+          path: UTM-blobalign.ipa
+      - name: Upload UTM-HV-blobalign.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: UTM-HV-hv16k-${{ matrix.runner }}.ipa
-          path: UTM-HV-hv16k.ipa
+          name: UTM-HV-blobalign-${{ matrix.runner }}.ipa
+          path: UTM-HV-blobalign.ipa
