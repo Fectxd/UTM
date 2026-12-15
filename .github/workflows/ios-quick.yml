@@ -90,6 +90,22 @@ jobs:
           name: dxmt-build-log-${{ matrix.runner }}
           path: dxmt-build.log
           if-no-files-found: ignore
+      - name: Rebuild QEMU only (hvf 16K blob mapping experiment)
+        run: |
+          brew install bison pkg-config gettext glib-utils meson ninja cmake || true
+          pip3 install --break-system-packages --user six pyparsing pyyaml setuptools distlib mako tomli || true
+          rm -f /usr/local/lib/pkgconfig/*.pc
+          export PATH="$(brew --prefix bison)/bin:$PATH"
+          set -o pipefail
+          QEMU_ONLY=1 ./scripts/build_dependencies.sh -p ios -a arm64 > qemu-build.log 2>&1 || { tail -150 qemu-build.log; exit 1; }
+          grep -E "Patching|QEMU_ONLY|Wrapping" qemu-build.log; tail -30 qemu-build.log
+      - name: Upload QEMU build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qemu-build-log-${{ matrix.runner }}
+          path: qemu-build.log
+          if-no-files-found: ignore
       - name: Build UTM (iOS)
         env:
           # the runner has no Xcode 27: skip the few iOS 27 SDK-only SwiftUI calls
@@ -108,15 +124,15 @@ jobs:
           mkdir -p out/ipa out/hv
           ./scripts/package.sh ipa UTM.xcarchive out/ipa
           ./scripts/package.sh ipa-hv UTM.xcarchive out/hv
-          mv out/ipa/UTM.ipa UTM-a8v42m.ipa
-          mv out/hv/UTM.ipa UTM-HV-a8v42m.ipa
-      - name: Upload UTM-a8v42m.ipa
+          mv out/ipa/UTM.ipa UTM-hv16k.ipa
+          mv out/hv/UTM.ipa UTM-HV-hv16k.ipa
+      - name: Upload UTM-hv16k.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: UTM-a8v42m-${{ matrix.runner }}.ipa
-          path: UTM-a8v42m.ipa
-      - name: Upload UTM-HV-a8v42m.ipa
+          name: UTM-hv16k-${{ matrix.runner }}.ipa
+          path: UTM-hv16k.ipa
+      - name: Upload UTM-HV-hv16k.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: UTM-HV-a8v42m-${{ matrix.runner }}.ipa
-          path: UTM-HV-a8v42m.ipa
+          name: UTM-HV-hv16k-${{ matrix.runner }}.ipa
+          path: UTM-HV-hv16k.ipa

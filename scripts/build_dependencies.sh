@@ -1229,6 +1229,12 @@ if [ -n "$QEMU_ONLY" ]; then
     echo "${GREEN}QEMU_ONLY: rebuilding QEMU into the existing sysroot${NC}"
     [ -d "$BUILD_DIR" ] || mkdir -p "$BUILD_DIR"
     download $QEMU_SRC
+    QEMU_SRC_DIR="$BUILD_DIR/$(basename $QEMU_SRC)"; QEMU_SRC_DIR="${QEMU_SRC_DIR%.tar.*}"
+    for p in "$PATCHES_DIR"/qemu-extra-*.patch; do
+        [ -f "$p" ] || continue
+        echo "${GREEN}Patching QEMU with $(basename $p)${NC}"
+        patch -d "$QEMU_SRC_DIR" -p1 < "$p" || exit 1
+    done
     if [ ! -x "$PREFIX/host/bin/pkg-config" ]; then
         download $PKG_CONFIG_SRC
         build_pkg_config
