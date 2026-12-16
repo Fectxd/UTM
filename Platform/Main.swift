@@ -53,7 +53,13 @@ class Main {
         }
         #if (os(iOS) || os(visionOS)) && WITH_JIT
         // check if we have jailbreak
-        if jb_spawn_ptrace_child(CommandLine.argc, CommandLine.unsafeArgv) {
+        // UTM fork: the ptrace() JIT tricks leave the app traced, which on
+        // iPadOS 16 Stage Manager stalls the window and eats double taps.
+        // HVF does not need JIT, so skip them when the hypervisor is usable.
+        if jb_has_hypervisor() && !UserDefaults.standard.bool(forKey: "ForcePtraceJIT") {
+            logger.info("JIT: ptrace() tricks skipped (hypervisor available)")
+            jitAvailable = jb_has_jit_entitlement() || jb_has_cs_disabled()
+        } else if jb_spawn_ptrace_child(CommandLine.argc, CommandLine.unsafeArgv) {
             logger.info("JIT: ptrace() child spawn trick")
         } else if jb_has_jit_entitlement() {
             logger.info("JIT: found entitlement")
