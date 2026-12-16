@@ -862,8 +862,9 @@ static CGRect CGRectClipToBounds(CGRect rect1, CGRect rect2) {
         return;
     }
     [events addObject:@{@"type": @"btn", @"data": @{@"button": @"touch", @"down": @(slots.count > 0)}}];
-    if ([self.delegate respondsToSelector:@selector(sendTouchEvents:)]) {
-        [self.delegate sendTouchEvents:events];
+    id delegate = self.delegate;
+    if ([delegate respondsToSelector:@selector(sendTouchEvents:)]) {
+        [delegate sendTouchEvents:events];
     }
 }
 

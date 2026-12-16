@@ -90,7 +90,19 @@ jobs:
           name: dxmt-build-log-${{ matrix.runner }}
           path: dxmt-build.log
           if-no-files-found: ignore
+      - name: Restore rebuilt QEMU
+        id: qemu-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: qemu-frameworks
+          key: qemu-ios-arm64-${{ hashFiles('patches/qemu-*.patch', 'scripts/build_dependencies.sh') }}
+      - name: Use cached QEMU
+        if: steps.qemu-cache.outputs.cache-hit == 'true'
+        run: |
+          rm -rf sysroot-ios-arm64/Frameworks/qemu-*.framework
+          cp -R qemu-frameworks/* sysroot-ios-arm64/Frameworks/
       - name: Rebuild QEMU only (hvf 16K + virtio-gpu blob alignment)
+        if: steps.qemu-cache.outputs.cache-hit != 'true'
         run: |
           brew install bison pkg-config gettext glib-utils meson ninja cmake || true
           pip3 install --break-system-packages --user six pyparsing pyyaml setuptools distlib mako tomli || true
@@ -103,6 +115,17 @@ jobs:
           set -o pipefail
           QEMU_ONLY=1 ./scripts/build_dependencies.sh -p ios -a arm64 > qemu-build.log 2>&1 || { tail -150 qemu-build.log; exit 1; }
           grep -E "Patching|QEMU_ONLY|Wrapping" qemu-build.log; tail -30 qemu-build.log
+      - name: Save rebuilt QEMU
+        if: steps.qemu-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p qemu-frameworks
+          cp -R sysroot-ios-arm64/Frameworks/qemu-*.framework qemu-frameworks/
+      - name: Cache rebuilt QEMU
+        if: steps.qemu-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: qemu-frameworks
+          key: qemu-ios-arm64-${{ hashFiles('patches/qemu-*.patch', 'scripts/build_dependencies.sh') }}
       - name: Upload QEMU build log
         if: always()
         uses: actions/upload-artifact@v4
