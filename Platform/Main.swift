@@ -181,10 +181,50 @@ private func logMemory() {
     logger.info("MEM: footprint \(mb(info.phys_footprint)) MB peak \(mb(UInt64(bitPattern: info.ledger_phys_footprint_peak))) | graphics \(mb(UInt64(bitPattern: info.ledger_tag_graphics_footprint))) | metal \(metal) | internal \(mb(info.internal)) | compressed \(mb(info.compressed)) | avail \(avail) MB")
 }
 
+/// Walk the address space and sum resident+compressed pages by VM user tag
+/// and share mode, so "internal" can be split into guest RAM, malloc,
+/// shared memory blobs, IOKit/Metal, etc.  Logged every 30 s, top 8 groups.
+private var regionTick = 0
+private func logRegions() {
+    var totals: [String: UInt64] = [:]
+    var address: mach_vm_address_t = 0
+    var depth: natural_t = 0
+    while true {
+        var size: mach_vm_size_t = 0
+        var info = vm_region_submap_info_data_64_t()
+        var count = mach_msg_type_number_t(MemoryLayout<vm_region_submap_info_data_64_t>.stride / MemoryLayout<natural_t>.stride)
+        let kr = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                mach_vm_region_recurse(mach_task_self_, &address, &size, &depth, $0, &count)
+            }
+        }
+        if kr != KERN_SUCCESS { break }
+        if info.is_submap != 0 {
+            depth += 1
+            continue
+        }
+        let pages = UInt64(info.pages_resident) + UInt64(info.pages_swapped_out)
+        if pages > 0 {
+            let key = "tag\(info.user_tag)/sm\(info.share_mode)"
+            totals[key, default: 0] += pages * UInt64(vm_page_size)
+        }
+        address += size
+    }
+    let top = totals.sorted { $0.value > $1.value }.prefix(8)
+        .map { "\($0.key)=\($0.value / 1_048_576)" }.joined(separator: " ")
+    logger.info("MEM regions (MB): \(top)")
+}
+
 private func startMemoryMonitor() {
     let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
     timer.schedule(deadline: .now() + 10, repeating: 10)
-    timer.setEventHandler { logMemory() }
+    timer.setEventHandler {
+        logMemory()
+        regionTick += 1
+        if regionTick % 3 == 0 {
+            logRegions()
+        }
+    }
     timer.resume()
     memoryTimer = timer
 }
