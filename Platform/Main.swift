@@ -87,7 +87,7 @@ class Main {
         }
         #endif
         #if os(iOS)
-        startFootprintMonitor()
+        startMemoryMonitor()
         #endif
         UTMApp.main()
     }
@@ -152,36 +152,40 @@ class Main {
 
 #if os(iOS)
 import Darwin
+import Metal
 
-/// UTM fork: log the app's memory footprint (what jetsam compares against the
-/// per-process limit) whenever it moves by 128 MB, to see how 3D workloads grow.
-private var footprintTimer: DispatchSourceTimer?
-private var lastFootprintMB: UInt64 = 0
-private var peakFootprintMB: UInt64 = 0
+/// UTM fork: periodic memory breakdown for the 3D memory investigation.
+/// footprint  = what jetsam compares against the per-process limit
+/// graphics   = IOSurface/Metal memory charged to the app (ledger)
+/// metal      = MTLDevice.currentAllocatedSize (all Metal heaps/resources)
+/// internal   = anonymous memory (guest RAM, QEMU, DXMT CPU copies)
+/// avail      = os_proc_available_memory(): headroom before the kill
+private var memoryTimer: DispatchSourceTimer?
+private let memoryDevice = MTLCreateSystemDefaultDevice()
 
-private func currentFootprintMB() -> UInt64 {
+private func logMemory() {
     var info = task_vm_info_data_t()
-    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.stride / MemoryLayout<natural_t>.stride)
     let kr = withUnsafeMutablePointer(to: &info) {
         $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
             task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
         }
     }
-    return kr == KERN_SUCCESS ? info.phys_footprint / 1_048_576 : 0
+    let mb: (UInt64) -> UInt64 = { $0 / 1_048_576 }
+    let metal = mb(UInt64(memoryDevice?.currentAllocatedSize ?? 0))
+    let avail = mb(UInt64(os_proc_available_memory()))
+    if kr != KERN_SUCCESS {
+        logger.error("MEM: task_info failed kr=\(kr) count=\(count); metal \(metal) MB avail \(avail) MB")
+        return
+    }
+    logger.info("MEM: footprint \(mb(info.phys_footprint)) MB peak \(mb(info.ledger_phys_footprint_peak)) | graphics \(mb(UInt64(bitPattern: info.ledger_tag_graphics_footprint))) | metal \(metal) | internal \(mb(info.internal)) | compressed \(mb(info.compressed)) | avail \(avail) MB")
 }
 
-private func startFootprintMonitor() {
+private func startMemoryMonitor() {
     let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
-    timer.schedule(deadline: .now() + 5, repeating: 2)
-    timer.setEventHandler {
-        let mb = currentFootprintMB()
-        peakFootprintMB = max(peakFootprintMB, mb)
-        if mb > lastFootprintMB + 128 || mb + 128 < lastFootprintMB {
-            lastFootprintMB = mb
-            logger.info("MEM: footprint \(mb) MB (peak \(peakFootprintMB) MB)")
-        }
-    }
+    timer.schedule(deadline: .now() + 10, repeating: 10)
+    timer.setEventHandler { logMemory() }
     timer.resume()
-    footprintTimer = timer
+    memoryTimer = timer
 }
 #endif
