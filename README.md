@@ -1,81 +1,142 @@
-#  UTM
-[![Build](https://github.com/utmapp/UTM/actions/workflows/build.yml/badge.svg?branch=main&event=push)][1]
-[![Mac App Store](https://img.shields.io/badge/Mac_App_Store-UTM-0D96F6?logo=appstore&logoColor=white)](https://apps.apple.com/us/app/utm-virtual-machines/id1538878817)
-[![App Store](https://img.shields.io/badge/App_Store-UTM_SE-0D96F6?logo=appstore&logoColor=white)](https://apps.apple.com/us/app/utm-se-retro-pc-emulator/id1564628856)
-[![Download](https://img.shields.io/badge/Download-UTM.dmg-24292F?logo=github&logoColor=white)](https://github.com/utmapp/UTM/releases/latest/download/UTM.dmg)
+# UTM for M1 iPad — Windows on ARM with D3D11 GPU acceleration
 
-> It is possible to invent a single machine which can be used to compute any computable sequence.
+A fork of [UTM](https://github.com/utmapp/UTM) tuned for running **Windows 11 ARM64 with Direct3D 11
+acceleration** on an **Apple M1 iPad** under **iPadOS 16** with Hypervisor.framework (UTM-HV).
 
--- <cite>Alan Turing, 1936</cite>
+Upstream UTM's 3D stack (QEMU virtio-gpu + virglrenderer **Neptune** + **DXMT** + the
+`viogpu3d` Windows driver) is developed and tested on macOS. On an M1 iPad running iPadOS 16.3
+it renders garbage, asserts inside Metal and, worst of all, **panics the whole iPad**. This fork
+tracks down and fixes those problems one layer at a time.
 
-UTM is a full featured system emulator and virtual machine host for iOS, macOS, and visionOS. It is based off of QEMU. In short, it allows you to run Windows, Linux, and more on your Mac, iPhone, and iPad. More information at https://getutm.app/ and https://mac.getutm.app/
+> Reference device: iPad Air 5 (iPad13,16, M1, 8 GB), iPadOS 16.3 (20D47), Dopamine jailbreak,
+> UTM-HV (`-accel hvf`), guest: Windows 11 ARM64 with UTM guest tools 0.1.276.
 
-<p align="center">
-  <img width="450px" alt="UTM running on an iPhone" src="screen.png">
-  <br>
-  <img width="450px" alt="UTM running on a MacBook" src="screenmac.png">
-</p>
+Builds come from GitHub Actions (`.github/workflows/ios-quick.yml`) on top of upstream's
+prebuilt v5.0.9-2 sysroot; only DXMT, QEMU and UTM are rebuilt (each cached).
 
-## Features
+---
 
-* Full system emulation (MMU, devices, etc) using QEMU
-* 30+ processors supported including x86_64, ARM64, and RISC-V
-* VGA graphics mode using SPICE and QXL
-* Text terminal mode
-* USB devices
-* JIT based acceleration using QEMU TCG
-* Frontend designed from scratch for macOS 12+ and iOS 15+ using the latest and greatest APIs
-* Create, manage, run VMs directly from your device
+## Status at a glance
 
-## Additional macOS Features
+| Area | State |
+| --- | --- |
+| Desktop / Office / Edge with D3D11 acceleration | ✅ works |
+| iPad kernel panics (`GFX DATA ABORT … agx_background`) | ✅ stopped (tessellation / GS mesh pipelines skipped) |
+| Text and UI rendering (A8Unorm) | ✅ fixed |
+| 16 KB host pages (no 4 KB IPA granule needed) | ✅ works with the blob-aligned driver |
+| Ludashi / benchmark UAV crash (`MTLTextureUsage 0x20`) | ✅ fixed (pending re-test) |
+| Native multi-touch for Windows | 🧪 in testing |
+| Tessellation / geometry shaders | ⚠️ skipped → missing geometry in games / 3DMark |
+| Heavy 3D (3DMark 11) | ❌ UTM killed by jetsam at the 8 GB per-process limit |
+| Stage Manager multi-window: frozen frame + lost double-tap | ❌ iPadOS 16.3 system bug, see below |
 
-* Hardware accelerated virtualization using Hypervisor.framework and QEMU
-* Boot macOS guests with Virtualization.framework
+---
 
-## UTM SE
+## What has been done
 
-UTM/QEMU requires dynamic code generation (JIT) for maximum performance. JIT on iOS devices require either a jailbroken device, or one of the various workarounds found for specific versions of iOS (see "Install" for more details).
+### Rendering on iPadOS 16 Metal
+- **A8Unorm render targets.** iPadOS 16.3 Metal refuses `MTLPixelFormatA8Unorm` as a render or
+  blend target (the Feature Set Tables say otherwise). DXMT now renders A8 through an R8Unorm view:
+  the shader converter routes alpha to red, blend state and write masks are remapped, clears and
+  resolves go through the R8 view, and MSAA A8 is reported as unsupported. Fixes missing / garbled
+  text across the Windows UI. (`patches/dxmt-a8-ios.patch`)
+- **Texture atomics.** `MTLTextureUsageShaderAtomic` (0x20) is iOS 17 API; iPadOS 16 asserts on it.
+  Both places DXMT requests it (UAV textures and buffer-backed texture views) are gated on Apple9.
 
-UTM SE ("slow edition") uses a [threaded interpreter][3] which performs better than a traditional interpreter but still slower than JIT. This technique is similar to what [iSH][4] does for dynamic execution. As a result, UTM SE does not require jailbreaking or any JIT workarounds and can be sideloaded as a regular app.
+### The iPad kernel panics
+- Every panic was the same GPU-firmware fault: `GFX DATA ABORT … far=0x0/0x18 - agx_background(2)`.
+- Ruled out by experiment: A8 changes, guest memory size, hostmem window size, 4 KB IPA granule,
+  memory pressure (every panic report shows `memoryPressure: false`).
+- **Root cause:** DXMT emulates D3D11 **tessellation** (and non-passthrough geometry shaders) with
+  Metal **mesh pipelines**. On M1 + iPadOS 16.3 these crash the AGX firmware. Skipping those draws
+  on pre-Apple9 GPUs stops the panics completely (Word, the volume flyout, logon UI were triggers).
 
-To optimize for size and build times, only the following architectures are included in UTM SE: ARM, PPC, RISC-V, and x86 (all with both 32-bit and 64-bit variants).
+### 16 KB pages instead of the private 4 KB IPA granule
+- Neptune maps host blobs into the guest BAR at 4 KB offsets, which only works with
+  `ipa-granule-size=0x1000` — a private Hypervisor API that UTM only enables together with Vulkan.
+- QEMU: maps 4 KB-sized blobs with a 16 KB granule when the start is aligned, and advertises
+  VIRTIO 1.4 `VIRTIO_GPU_F_BLOB_ALIGNMENT` with the host page size.
+- `viogpu3d` driver ([Fectxd/viogpu-wddm `blobalign`](https://github.com/Fectxd/viogpu-wddm/tree/blobalign)):
+  utmapp/viogpu-wddm PR #25 (blob alignment) **plus** 16 KB alignment for VidMm segment placements,
+  which PR #25 misses (rings and DWM surfaces are placed by VidMm). Test-signed package built by CI.
+- Result: Vulkan Driver can be set to *Disabled* and D3D11 still works with zero unaligned mappings.
 
-## Install
+### Stability / memory
+- `hostmem` window 8 GB → 1 GB on iOS (UTM footprint 7.9 GB → ~4–5 GB).
+- Diagnosed the "UTM silently disappears" case with `oslog`: jetsam `per-process-limit`
+  at the raised 8192 MB limit (see *To do*).
 
-UTM (SE) for iOS: https://docs.getutm.app/installation/ios/
+### Input
+- **Native touchscreen mode** (toolbar button *Mouse Mode / Touch Mode*, switches at runtime):
+  a `virtio-multitouch-pci` device is always attached and fingers / Apple Pencil are sent as real
+  touch contacts through QMP `input-send-event`. QEMU's multitouch device gets `ABS_X/ABS_Y` so the
+  Windows vioinput driver no longer fails with Code 10. Trackpad / mouse keep driving the cursor.
+  QEMUKit is forked ([Fectxd/QEMUKit](https://github.com/Fectxd/QEMUKit)) for a raw `qmpExecute`.
 
-UTM is also available for macOS: https://docs.getutm.app/installation/macos/
+### Build pipeline
+- iOS-only quick build on GitHub Actions: no Mac needed, prebuilt upstream sysroot,
+  `DXMT_ONLY` / `QEMU_ONLY` rebuilds with caches, SDK guards for building with Xcode 26,
+  pkg-config relocation for the prebuilt sysroot, prebuilt `ldid`, HV and JIT IPAs.
 
-## Development
+---
 
-### [macOS Development](Documentation/MacDevelopment.md)
+## To do
 
-### [iOS Development](Documentation/iOSDevelopment.md)
+- **Tessellation & geometry shaders without panics.** Find which part of the mesh pipeline kills
+  the firmware (tess-factor clamp, threadgroup/payload sizes, object stage) and avoid only that;
+  otherwise use Metal's native post-tessellation vertex pipeline / compute emulation on M1.
+- **Memory under heavy 3D.** 3DMark 11 grows UTM to 8 GB with a 3 GB guest. Add footprint and
+  live-resource accounting to debug.log, find duplicates or leaks.
+- **Touch mode** verification, gestures, coordinate mapping, Pencil.
+- Exit/crash breadcrumbs in debug.log (`exit()` caller, last QEMU error unbuffered).
+- Edge GPU-process crash loop investigation.
+- Report findings upstream (utmapp/UTM #8284 and the Neptune / DXMT / viogpu-wddm projects).
 
-## Related
+## Known limitations
 
-* [iSH][4]: emulates a usermode Linux terminal interface for running x86 Linux applications on iOS
-* [a-shell][5]: packages common Unix commands and utilities built natively for iOS and accessible through a terminal interface
+- **Stage Manager with several windows on stage** (iPadOS 16.3): any app's window may freeze on a
+  stale frame and swallow the second tap of a double-tap. System bug, not UTM; no public fix or
+  explanation found. Workaround: full screen, or keep UTM alone on stage. A SpringBoard tweak is
+  being explored separately.
+- GPU work is refused while UTM is in the background (`kIOGPUCommandBufferCallbackErrorBackgroundExecutionNotPermitted`).
+- Skipped tessellation / GS draws mean missing geometry in some games and benchmarks.
 
-## License
+---
 
-UTM is distributed under the permissive Apache 2.0 license. However, it uses several (L)GPL components. Most are dynamically linked but the gstreamer plugins are statically linked and parts of the code are taken from qemu. Please be aware of this if you intend on redistributing this application.
+## Ideas / future direction
 
-Some icons made by [Freepik](https://www.freepik.com) from [www.flaticon.com](https://www.flaticon.com/).
+### Single-copy GPU memory on unified memory
+Today every D3D11 texture/buffer lives twice: in guest RAM (aperture segment) and again as a Metal
+resource, with copies on every update — the PC discrete-GPU model. On Apple Silicon CPU and GPU
+share the same RAM, so the copy is pure waste.
 
-Additionally, UTM frontend depends on the following MIT/BSD License components:
+Now that blobs map into the guest at 16 KB granularity, resources can be **host-allocated**:
+a `MTLStorageModeShared` allocation is mapped straight into the guest's hostmem BAR (segment 2),
+Windows writes into it and the GPU reads it — one copy, no transfer queue, real "dedicated GPU
+memory" in Task Manager.
 
-* [IQKeyboardManager](https://github.com/hackiftekhar/IQKeyboardManager)
-* [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm)
-* [ZIP Foundation](https://github.com/weichsel/ZIPFoundation)
-* [InAppSettingsKit](https://github.com/futuretap/InAppSettingsKit)
+- Start with dynamic / constant buffers (written every frame, small, no tiling concerns).
+- Large read-mostly textures stay in GPU-private (tiled/compressed) storage, but the guest-side
+  copy can be released after upload.
+- Expected wins: roughly half the memory for 3D workloads (fixes the jetsam kills) and much faster
+  streaming / dynamic updates.
+- Touches the Neptune UMD (Mesa), viogpu3d KMD, virglrenderer Neptune and DXMT.
 
-Continuous integration hosting is provided by [MacStadium](https://macstadium.com/company/opensource)
+### Other ideas
+- Pressure-sensitive Apple Pencil as a Windows Ink pen (new QEMU pen device + vioinput HID pen).
+- Better mouse-emulation gestures (port of the RDP-style rewrite in utmapp/UTM PR #7697).
+- Stage Manager tweak for iPadOS 16.3 (see *Known limitations*).
 
-[<img src="https://uploads-ssl.webflow.com/5ac3c046c82724970fc60918/5c019d917bba312af7553b49_MacStadium-developerlogo.png" alt="MacStadium logo" width="250">](https://www.macstadium.com)
+---
 
-  [1]: https://github.com/utmapp/UTM/actions?query=event%3Arelease+workflow%3ABuild
-  [2]: screen.png
-  [3]: https://github.com/ktemkin/qemu/blob/with_tcti/tcg/aarch64-tcti/README.md
-  [4]: https://github.com/ish-app/ish
-  [5]: https://github.com/holzschu/a-shell
+## Using this fork
+
+1. Install `UTM-HV-*.ipa` from the Actions artifacts (TrollStore / jailbreak).
+2. Windows guest: UTM guest tools 0.1.276, then optionally the test-signed `viogpu3d` from
+   `Fectxd/viogpu-wddm` (`bcdedit /set testsigning on`, import the bundled `.cer`).
+3. For the 16 KB path set *Settings → UTM → Vulkan Driver* to *Disabled* (requires the
+   blob-aligned driver); otherwise keep *Default*.
+4. Back up your `.utm` before testing new builds.
+
+Upstream README and license: see [utmapp/UTM](https://github.com/utmapp/UTM). This fork keeps the
+original Apache-2.0 license.
