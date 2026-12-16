@@ -861,7 +861,7 @@ static CGRect CGRectClipToBounds(CGRect rect1, CGRect rect2) {
     if (events.count == 0) {
         return;
     }
-    [events addObject:@{@"type": @"btn", @"data": @{@"button": @"touch", @"down": @(slots.count > 0)}}];
+    [events addObject:@{@"type": @"btn", @"data": @{@"button": @"touch", @"down": (slots.count > 0 ? @YES : @NO)}}];
     id delegate = self.delegate;
     static int logged = 0;
     if (logged < 3) {
