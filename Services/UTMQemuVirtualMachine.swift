@@ -918,7 +918,9 @@ extension UTMQemuVirtualMachine {
     }
 
     func sendTouchEvents(_ events: [[String: Any]]) {
-        let args: [String: Any] = ["device": "utm-touch0", "events": events]
+        // no "device": it names a display console, not the input device; mtt events
+        // reach the multitouch handler by their kind
+        let args: [String: Any] = ["events": events]
         if let monitor = UTMTouchMonitorCache.monitors.object(forKey: self) {
             monitor.qmpExecute("input-send-event", arguments: args, withCompletion: UTMTouchMonitorCache.report)
             return

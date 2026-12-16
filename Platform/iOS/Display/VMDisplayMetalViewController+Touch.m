@@ -861,7 +861,8 @@ static CGRect CGRectClipToBounds(CGRect rect1, CGRect rect2) {
     if (events.count == 0) {
         return;
     }
-    [events addObject:@{@"type": @"btn", @"data": @{@"button": @"touch", @"down": (slots.count > 0 ? @YES : @NO)}}];
+    // no BTN_TOUCH event: without a device it would be routed to the USB tablet;
+    // the contact state is carried by ABS_MT_TRACKING_ID
     id delegate = self.delegate;
     static int logged = 0;
     if (logged < 3) {
