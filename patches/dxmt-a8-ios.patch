@@ -379,6 +379,35 @@ diff -ruN a/src/d3d11/d3d11_shader.hpp b/src/d3d11/d3d11_shader.hpp
             dual_source_blending == rhs.dual_source_blending &&
             disable_depth_output == rhs.disable_depth_output &&
             unorm_output_reg_mask == rhs.unorm_output_reg_mask &&
+diff -ruN a/src/dxmt/dxmt_bc_emulation.cpp b/src/dxmt/dxmt_bc_emulation.cpp
+--- a/src/dxmt/dxmt_bc_emulation.cpp	2026-12-16 21:59:48.567469754 +0800
++++ b/src/dxmt/dxmt_bc_emulation.cpp	2026-12-16 21:59:48.592136844 +0800
+@@ -3,6 +3,8 @@
+ #include "bcdec/bcdec.h"
+ 
+ #include "dxmt_bc_emulation.hpp"
++#include "log/log.hpp"
++#include <atomic>
+ 
+ #include <algorithm>
+ #include <cstring>
+@@ -102,6 +104,16 @@
+   uint32_t texel_size = BCEmulatedTexelSize(bc_format);
+   uint32_t block_size = BCBlockSize(bc_format);
+   uint8_t texels[4 * 4 * 8]; /* one block at the largest texel size */
++  {
++    /* UTM fork: account how much memory BC emulation costs (log every 64 MB) */
++    static std::atomic<uint64_t> total_src{0}, total_dst{0}, next_log{64ull << 20};
++    uint64_t src_now = total_src += (uint64_t)((height + 3) / 4) * ((width + 3) / 4) * block_size;
++    uint64_t dst_now = total_dst += (uint64_t)dst_bytes_per_row * height;
++    uint64_t mark = next_log.load();
++    if (dst_now >= mark && next_log.compare_exchange_strong(mark, dst_now + (64ull << 20))) {
++      WARN("utm-mem: BC emulation decompressed ", src_now >> 20, " MB of BC into ", dst_now >> 20, " MB");
++    }
++  }
+ 
+   for (uint32_t by = 0; by * 4 < height; by++) {
+     const uint8_t *src_row = reinterpret_cast<const uint8_t *>(src) + by * src_bytes_per_row;
 diff -ruN a/src/dxmt/dxmt_buffer.cpp b/src/dxmt/dxmt_buffer.cpp
 --- a/src/dxmt/dxmt_buffer.cpp	2026-12-16 17:57:23.432540153 +0800
 +++ b/src/dxmt/dxmt_buffer.cpp	2026-12-16 17:57:23.456570790 +0800

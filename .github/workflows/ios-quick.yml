@@ -2,7 +2,7 @@ name: iOS quick build (prebuilt upstream sysroot)
 on:
   push:
     branches:
-      - 'ios-atomic'
+      - 'ios-bcstat'
   workflow_dispatch:
     inputs:
       sysroot_artifact_id:
@@ -151,15 +151,15 @@ jobs:
           mkdir -p out/ipa out/hv
           ./scripts/package.sh ipa UTM.xcarchive out/ipa
           ./scripts/package.sh ipa-hv UTM.xcarchive out/hv
-          mv out/ipa/UTM.ipa UTM-touch.ipa
-          mv out/hv/UTM.ipa UTM-HV-touch.ipa
-      - name: Upload UTM-touch.ipa
+          mv out/ipa/UTM.ipa UTM-bcstat.ipa
+          mv out/hv/UTM.ipa UTM-HV-bcstat.ipa
+      - name: Upload UTM-bcstat.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: UTM-touch-${{ matrix.runner }}.ipa
-          path: UTM-touch.ipa
-      - name: Upload UTM-HV-touch.ipa
+          name: UTM-bcstat-${{ matrix.runner }}.ipa
+          path: UTM-bcstat.ipa
+      - name: Upload UTM-HV-bcstat.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: UTM-HV-touch-${{ matrix.runner }}.ipa
-          path: UTM-HV-touch.ipa
+          name: UTM-HV-bcstat-${{ matrix.runner }}.ipa
+          path: UTM-HV-bcstat.ipa
