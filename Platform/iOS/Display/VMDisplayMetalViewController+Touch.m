@@ -488,6 +488,7 @@ static CGRect CGRectClipToBounds(CGRect rect1, CGRect rect2) {
 }
 
 - (IBAction)gestureTap:(UITapGestureRecognizer *)sender {
+    UTMLog(@"utm-touch: tap gesture state=%ld", (long)sender.state);
     if (sender.state != UIGestureRecognizerStateEnded) {
         return;
     }
@@ -783,6 +784,7 @@ static CGRect CGRectClipToBounds(CGRect rect1, CGRect rect2) {
 }
 
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    UTMLog(@"utm-touch: began %lu touches (tapCount=%lu type=%ld)", (unsigned long)touches.count, (unsigned long)touches.anyObject.tapCount, (long)touches.anyObject.type);
     NSSet<UITouch *> *displayTouches = [self displayTouches:touches];
     if (displayTouches.count == 0) {
         [super touchesBegan:touches withEvent:event];
@@ -855,6 +857,7 @@ static CGRect CGRectClipToBounds(CGRect rect1, CGRect rect2) {
 }
 
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    UTMLog(@"utm-touch: cancelled %lu touches (tapCount=%lu)", (unsigned long)touches.count, (unsigned long)touches.anyObject.tapCount);
     // release click in client mode, in server mode we handle in gesturePan
     if (!self.delegate.qemuInputLegacy && !self.vmInput.serverModeCursor && !self.isTouchScrolling && [self displayTouches:touches].count > 0) {
         [self dragCursor:UIGestureRecognizerStateEnded primary:YES secondary:YES middle:YES];
