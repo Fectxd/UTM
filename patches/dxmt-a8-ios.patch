@@ -198,8 +198,20 @@ diff -ruN a/src/d3d11/d3d11_device.cpp b/src/d3d11/d3d11_device.cpp
                                // Quality Level (so is it in vulkan iirc)
 diff -ruN a/src/d3d11/d3d11_pipeline.cpp b/src/d3d11/d3d11_pipeline.cpp
 --- a/src/d3d11/d3d11_pipeline.cpp	2026-12-14 16:14:55.038232578 +0800
-+++ b/src/d3d11/d3d11_pipeline.cpp	2026-12-15 16:23:02.639452989 +0800
-@@ -43,7 +43,8 @@
++++ b/src/d3d11/d3d11_pipeline.cpp	2026-12-16 08:51:16.454626765 +0800
+@@ -19,6 +19,11 @@
+         pBlendState(pDesc->BlendState),
+         RasterizationEnabled(pDesc->RasterizationEnabled),
+         SampleCount(pDesc->SampleCount) {
++    WARN("utm-trace: gfx pso rtvs=", pDesc->NumColorAttachments,
++         " fmt0=", pDesc->NumColorAttachments ? (int)pDesc->ColorAttachmentFormats[0] : -1,
++         " ds=", (int)pDesc->DepthStencilFormat, " samples=", pDesc->SampleCount,
++         " raster=", (int)pDesc->RasterizationEnabled, " ps=", pDesc->PixelShader ? 1 : 0,
++         " so=", pDesc->SOLayout ? 1 : 0);
+     uint32_t unorm_output_reg_mask = 0;
+     uint32_t uint_output_reg_mask = 0;
+     uint32_t sint_output_reg_mask = 0;
+@@ -43,7 +48,8 @@
            pDesc->SampleMask, pDesc->BlendState->IsDualSourceBlending(),
            depth_stencil_format == WMTPixelFormatInvalid,
            unorm_output_reg_mask, uint_output_reg_mask,
@@ -209,7 +221,7 @@ diff -ruN a/src/d3d11/d3d11_pipeline.cpp b/src/d3d11/d3d11_pipeline.cpp
        ps_valid_render_targets = pDesc->PixelShader->reflection().PSValidRenderTargets;
        ps_uint_output_registers = pDesc->PixelShader->reflection().PSUintOutputRegisterMask;
        ps_sint_output_registers = pDesc->PixelShader->reflection().PSSintOutputRegisterMask;
-@@ -99,6 +100,7 @@
+@@ -99,6 +105,7 @@
      if (pBlendState) {
        pBlendState->SetupMetalPipelineDescriptor((WMTRenderPipelineBlendInfo *)&info, num_rtvs, ps_valid_render_targets);
      }
@@ -217,6 +229,15 @@ diff -ruN a/src/d3d11/d3d11_pipeline.cpp b/src/d3d11/d3d11_pipeline.cpp
  
      info.input_primitive_topology = topology_class;
      info.raster_sample_count = SampleCount;
+@@ -181,6 +188,8 @@
+ public:
+   MTLCompiledComputePipelineImpl(MTLD3D11Device *pDevice, ManagedShader shader)
+       : device_(pDevice) {
++    WARN("utm-trace: compute pso tg=", shader->reflection().ThreadgroupSize[0], "x",
++         shader->reflection().ThreadgroupSize[1], "x", shader->reflection().ThreadgroupSize[2]);
+     ComputeShader = shader->get_shader(ShaderVariantDefault{});
+     uint32_t total_tgsize = shader->reflection().ThreadgroupSize[0] *
+                             shader->reflection().ThreadgroupSize[1] *
 diff -ruN a/src/d3d11/d3d11_pipeline.hpp b/src/d3d11/d3d11_pipeline.hpp
 --- a/src/d3d11/d3d11_pipeline.hpp	2026-12-14 16:14:52.178175273 +0800
 +++ b/src/d3d11/d3d11_pipeline.hpp	2026-12-15 16:23:02.639546348 +0800
@@ -269,8 +290,20 @@ diff -ruN a/src/d3d11/d3d11_pipeline.hpp b/src/d3d11/d3d11_pipeline.hpp
   * Drop only writes a mismatch can actually reach: float-declared
 diff -ruN a/src/d3d11/d3d11_pipeline_gs.cpp b/src/d3d11/d3d11_pipeline_gs.cpp
 --- a/src/d3d11/d3d11_pipeline_gs.cpp	2026-12-14 16:14:56.054252936 +0800
-+++ b/src/d3d11/d3d11_pipeline_gs.cpp	2026-12-15 16:23:02.639640198 +0800
-@@ -61,7 +61,8 @@
++++ b/src/d3d11/d3d11_pipeline_gs.cpp	2026-12-16 08:51:16.454375822 +0800
+@@ -34,6 +34,11 @@
+         pBlendState(pDesc->BlendState),
+         RasterizationEnabled(pDesc->RasterizationEnabled),
+         SampleCount(pDesc->SampleCount) {
++    WARN("utm-trace: gs-mesh pso rtvs=", pDesc->NumColorAttachments,
++         " fmt0=", pDesc->NumColorAttachments ? (int)pDesc->ColorAttachmentFormats[0] : -1,
++         " ds=", (int)pDesc->DepthStencilFormat, " samples=", pDesc->SampleCount,
++         " raster=", (int)pDesc->RasterizationEnabled, " ps=", pDesc->PixelShader ? 1 : 0,
++         " so=", pDesc->SOLayout ? 1 : 0);
+     if (pDesc->RasterizationEnabled && !pDesc->PixelShader)
+       num_rtvs = 0;
+     uint32_t unorm_output_reg_mask = 0;
+@@ -61,7 +66,8 @@
            pDesc->SampleMask, pDesc->BlendState->IsDualSourceBlending(),
            depth_stencil_format == WMTPixelFormatInvalid,
            unorm_output_reg_mask, uint_output_reg_mask,
@@ -280,7 +313,7 @@ diff -ruN a/src/d3d11/d3d11_pipeline_gs.cpp b/src/d3d11/d3d11_pipeline_gs.cpp
        ps_valid_render_targets = pDesc->PixelShader->reflection().PSValidRenderTargets;
        ps_uint_output_registers = pDesc->PixelShader->reflection().PSUintOutputRegisterMask;
        ps_sint_output_registers = pDesc->PixelShader->reflection().PSSintOutputRegisterMask;
-@@ -139,6 +140,7 @@
+@@ -139,6 +145,7 @@
      if (pBlendState) {
        pBlendState->SetupMetalPipelineDescriptor((WMTRenderPipelineBlendInfo *)&info, num_rtvs, ps_valid_render_targets);
      }
@@ -290,8 +323,20 @@ diff -ruN a/src/d3d11/d3d11_pipeline_gs.cpp b/src/d3d11/d3d11_pipeline_gs.cpp
  
 diff -ruN a/src/d3d11/d3d11_pipeline_ts.cpp b/src/d3d11/d3d11_pipeline_ts.cpp
 --- a/src/d3d11/d3d11_pipeline_ts.cpp	2026-12-14 16:14:56.658265038 +0800
-+++ b/src/d3d11/d3d11_pipeline_ts.cpp	2026-12-15 16:23:02.639726626 +0800
-@@ -81,7 +81,8 @@
++++ b/src/d3d11/d3d11_pipeline_ts.cpp	2026-12-16 08:51:16.454102616 +0800
+@@ -37,6 +37,11 @@
+         pBlendState(pDesc->BlendState),
+         RasterizationEnabled(pDesc->RasterizationEnabled),
+         SampleCount(pDesc->SampleCount) {
++    WARN("utm-trace: tess-mesh pso rtvs=", pDesc->NumColorAttachments,
++         " fmt0=", pDesc->NumColorAttachments ? (int)pDesc->ColorAttachmentFormats[0] : -1,
++         " ds=", (int)pDesc->DepthStencilFormat, " samples=", pDesc->SampleCount,
++         " raster=", (int)pDesc->RasterizationEnabled, " ps=", pDesc->PixelShader ? 1 : 0,
++         " so=", pDesc->SOLayout ? 1 : 0);
+     if (pDesc->RasterizationEnabled && !pDesc->PixelShader)
+       num_rtvs = 0;
+     uint32_t unorm_output_reg_mask = 0;
+@@ -81,7 +86,8 @@
            pDesc->SampleMask, pDesc->BlendState->IsDualSourceBlending(),
            depth_stencil_format == WMTPixelFormatInvalid,
            unorm_output_reg_mask, uint_output_reg_mask,
@@ -301,7 +346,7 @@ diff -ruN a/src/d3d11/d3d11_pipeline_ts.cpp b/src/d3d11/d3d11_pipeline_ts.cpp
        ps_valid_render_targets = pDesc->PixelShader->reflection().PSValidRenderTargets;
        ps_uint_output_registers = pDesc->PixelShader->reflection().PSUintOutputRegisterMask;
        ps_sint_output_registers = pDesc->PixelShader->reflection().PSSintOutputRegisterMask;
-@@ -166,6 +167,7 @@
+@@ -166,6 +172,7 @@
        pBlendState->SetupMetalPipelineDescriptor(
            (WMTRenderPipelineBlendInfo *)&info, num_rtvs, ps_valid_render_targets);
      }
@@ -311,11 +356,12 @@ diff -ruN a/src/d3d11/d3d11_pipeline_ts.cpp b/src/d3d11/d3d11_pipeline_ts.cpp
      // so far it's a fixed constant
 diff -ruN a/src/d3d11/d3d11_resource_helper.cpp b/src/d3d11/d3d11_resource_helper.cpp
 --- a/src/d3d11/d3d11_resource_helper.cpp	2026-12-14 16:14:58.258297097 +0800
-+++ b/src/d3d11/d3d11_resource_helper.cpp	2026-12-16 08:48:18.396007525 +0800
-@@ -360,12 +360,22 @@
++++ b/src/d3d11/d3d11_resource_helper.cpp	2026-12-16 08:51:22.842710674 +0800
+@@ -360,12 +360,23 @@
            metal_format.PixelFormat == WMTPixelFormatR32Sint ||
            (metal_format.PixelFormat == WMTPixelFormatRG32Uint &&
             pDevice->GetMTLDevice().supportsFamily(WMTGPUFamilyApple8))) {
++        WARN("utm-trace: uav texture wants shader atomics fmt=", (int)metal_format.PixelFormat);
 +#if defined(__APPLE__)
 +        // MTLTextureUsageShaderAtomic (0x20) is iOS 17 / macOS 14 API; older
 +        // Metal asserts on unknown usage bits.
@@ -335,7 +381,7 @@ diff -ruN a/src/d3d11/d3d11_resource_helper.cpp b/src/d3d11/d3d11_resource_helpe
    if (metal_format.Flag & MTL_DXGI_FORMAT_TYPELESS) {
      // well this is necessary for passing validation layer
      metal_usage |= WMTTextureUsagePixelFormatView;
-@@ -432,6 +442,10 @@
+@@ -432,6 +443,10 @@
        }
      } else {
        if (SampleCount > 1) {
