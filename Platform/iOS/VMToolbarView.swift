@@ -35,6 +35,7 @@ struct VMToolbarView: View {
     }
 
     @AppStorage("ToolbarLocation") private var location: ToolbarLocation = .topRight
+    @AppStorage("NativeTouchscreen") private var isNativeTouchscreen = false
     @State private var verticalBarRegion: CGRect?
     @State private var shake: Bool = true
     @State private var isMoving: Bool = false
@@ -169,6 +170,17 @@ struct VMToolbarView: View {
                 .animationUniqueID("drive", in: namespace)
             VMToolbarDisplayMenuView(state: $state)
                 .animationUniqueID("display", in: namespace)
+            #if !WITH_REMOTE
+            Button {
+                isNativeTouchscreen.toggle()
+            } label: {
+                if isNativeTouchscreen {
+                    Label("Touch Mode", systemImage: "hand.point.up.left")
+                } else {
+                    Label("Mouse Mode", systemImage: "cursorarrow")
+                }
+            }.animationUniqueID("touchmode", in: namespace)
+            #endif
             Button {
                 // ignore if we are showing shortcuts
                 guard !isKeyShortcutsShown else {
