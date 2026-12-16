@@ -21,7 +21,7 @@ diff -ru a/hw/input/virtio-input-hid.c b/hw/input/virtio-input-hid.c
      },
      { /* end of list */ },
  };
-@@ -599,6 +612,8 @@
+@@ -599,12 +612,21 @@
          ABS_MT_TRACKING_ID,
          ABS_MT_POSITION_X,
          ABS_MT_POSITION_Y,
@@ -29,4 +29,19 @@ diff -ru a/hw/input/virtio-input-hid.c b/hw/input/virtio-input-hid.c
 +        ABS_Y,
      };
  
++    /*
++     * UTM fork: advertise only BTN_TOUCH.  With mouse buttons present the
++     * Windows vioinput driver claims ABS_X/ABS_Y for an absolute mouse and
++     * then fails the touchscreen with STATUS_INSUFFICIENT_RESOURCES.
++     */
++    static const unsigned short touch_buttons[] = { BTN_TOUCH };
++
      vhid->handler = &virtio_multitouch_handler;
+     virtio_input_init_config(vinput, virtio_multitouch_config);
+-    virtio_input_extend_config(vinput, keymap_button,
+-                               ARRAY_SIZE(keymap_button),
++    virtio_input_extend_config(vinput, touch_buttons,
++                               ARRAY_SIZE(touch_buttons),
+                                VIRTIO_INPUT_CFG_EV_BITS, EV_KEY);
+     virtio_input_extend_config(vinput, abs_props,
+                                ARRAY_SIZE(abs_props),
