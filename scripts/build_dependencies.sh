@@ -1235,7 +1235,7 @@ if [ -n "$QEMU_ONLY" ]; then
         echo "${GREEN}Patching QEMU with $(basename $p)${NC}"
         patch -d "$QEMU_SRC_DIR" -p1 < "$p" || exit 1
     done
-    if [ ! -x "$PREFIX/host/bin/pkg-config" ]; then
+    if ! "$PREFIX/host/bin/pkg-config" --version >/dev/null 2>&1; then
         download $PKG_CONFIG_SRC
         build_pkg_config
     fi
