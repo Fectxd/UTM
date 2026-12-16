@@ -503,6 +503,19 @@ extension UTMQemuVirtualMachine {
         
         // continue VM boot
         try await monitor.continueBoot()
+        #if os(iOS)
+        // UTM fork experiment: the Windows balloon driver has no free page
+        // reporting, so reclaim a fixed 512 MB two minutes after boot and
+        // watch "MEM: footprint" to see whether iOS actually gets it back.
+        let memoryMB = await config.system.memorySize
+        let balloonBytes = Int64(max(memoryMB - 512, 1024)) * 1_048_576
+        Task { [weak monitor] in
+            try? await Task.sleep(nanoseconds: 120_000_000_000)
+            monitor?.qmpExecute("balloon", arguments: ["value": balloonBytes]) { error in
+                logger.info("MEM: balloon target \(balloonBytes / 1_048_576) MB: \(error.map { "\($0)" } ?? "ok")")
+            }
+        }
+        #endif
         
         // delete saved suspend state
         if isSuspended {

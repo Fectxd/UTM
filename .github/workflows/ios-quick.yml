@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26, macos-15-intel]
+        runner: [macos-15-intel]
     timeout-minutes: 300
     steps:
       - name: Checkout
@@ -151,15 +151,15 @@ jobs:
           mkdir -p out/ipa out/hv
           ./scripts/package.sh ipa UTM.xcarchive out/ipa
           ./scripts/package.sh ipa-hv UTM.xcarchive out/hv
-          mv out/ipa/UTM.ipa UTM-touch.ipa
-          mv out/hv/UTM.ipa UTM-HV-touch.ipa
-      - name: Upload UTM-touch.ipa
+          mv out/ipa/UTM.ipa UTM-mem.ipa
+          mv out/hv/UTM.ipa UTM-HV-mem.ipa
+      - name: Upload UTM-mem.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: UTM-touch-${{ matrix.runner }}.ipa
-          path: UTM-touch.ipa
-      - name: Upload UTM-HV-touch.ipa
+          name: UTM-mem-${{ matrix.runner }}.ipa
+          path: UTM-mem.ipa
+      - name: Upload UTM-HV-mem.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: UTM-HV-touch-${{ matrix.runner }}.ipa
-          path: UTM-HV-touch.ipa
+          name: UTM-HV-mem-${{ matrix.runner }}.ipa
+          path: UTM-HV-mem.ipa

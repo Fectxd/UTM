@@ -1,0 +1,24 @@
+diff -ru a/system/physmem.c b/system/physmem.c
+--- a/system/physmem.c
++++ b/system/physmem.c
+@@ -3855,11 +3855,20 @@
+              * fallocate'd away).
+              */
+ #if defined(CONFIG_MADVISE)
++#if defined(__APPLE__) && defined(MADV_FREE_REUSABLE)
++            /*
++             * UTM fork: MADV_DONTNEED does not lower the task footprint on
++             * Darwin, so ballooned pages would still count against the iOS
++             * per-process memory limit.  MADV_FREE_REUSABLE releases them.
++             */
++            ret = madvise(host_startaddr, length, MADV_FREE_REUSABLE);
++#else
+             if (qemu_ram_is_shared(rb) && rb->fd < 0) {
+                 ret = madvise(host_startaddr, length, QEMU_MADV_REMOVE);
+             } else {
+                 ret = madvise(host_startaddr, length, QEMU_MADV_DONTNEED);
+             }
++#endif
+             if (ret) {
+                 ret = -errno;
+                 error_report("%s: Failed to discard range "
