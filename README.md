@@ -129,9 +129,27 @@ memory" in Task Manager.
 
 ---
 
+## Contributing — bring your own AI pair programmer
+
+Almost everything in this fork was found and fixed by **one iPad owner without a Mac, working with an
+AI coding assistant**: reading panic logs and Metal assertions, bisecting by experiment, writing the
+patches and letting GitHub Actions do the builds. You can do the same — and please do.
+
+- Pick an item from *To do*, a crash you hit, or an idea above.
+- Point your AI assistant (Claude Code, Codex, Cursor, …) at this repo and the relevant upstream
+  projects (utmapp/dxmt, utmapp/virglrenderer, utmapp/qemu, utmapp/viogpu-wddm). Give it your
+  `debug.log`, panic `.ips` or `oslog` capture and let it form and test hypotheses.
+- Change one thing per experiment, keep logs, and back up your `.utm` before every test.
+- No Mac needed: fork, push, and the `ios-quick` workflow builds the IPA for you
+  (DXMT and QEMU are cached; UTM-only changes build in ~30 min).
+- Send a pull request against `ios-atomic` (or open an issue with logs). Patches to DXMT and QEMU
+  live in `patches/*.patch`; please describe what you tested and on which device / iPadOS version.
+
+Reports from other M1/M2 iPads and other iPadOS versions are especially welcome.
+
 ## Using this fork
 
-1. Install `UTM-HV-*.ipa` from the Actions artifacts (TrollStore / jailbreak).
+1. Install `UTM-HV-*.ipa` from [Releases](https://github.com/Fectxd/UTM-M1-iPad/releases) or the Actions artifacts (TrollStore / jailbreak).
 2. Windows guest: UTM guest tools 0.1.276, then optionally the test-signed `viogpu3d` from
    `Fectxd/viogpu-wddm` (`bcdedit /set testsigning on`, import the bundled `.cer`).
 3. For the 16 KB path set *Settings → UTM → Vulkan Driver* to *Disabled* (requires the
