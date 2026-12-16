@@ -26,6 +26,9 @@
 #import "UTMSpiceIO.h"
 #import "UTMLogging.h"
 #import "UTM-Swift.h"
+#import <objc/runtime.h>
+
+static const void *kNativeTouchSlotsKey = &kNativeTouchSlotsKey;
 
 const CGFloat kScrollSpeedReduction = 100.0f;
 const CGFloat kCursorResistance = 50.0f;
@@ -488,7 +491,6 @@ static CGRect CGRectClipToBounds(CGRect rect1, CGRect rect2) {
 }
 
 - (IBAction)gestureTap:(UITapGestureRecognizer *)sender {
-    UTMLog(@"utm-touch: tap gesture state=%ld", (long)sender.state);
     if (sender.state != UIGestureRecognizerStateEnded) {
         return;
     }
@@ -684,6 +686,11 @@ static CGRect CGRectClipToBounds(CGRect rect1, CGRect rect2) {
 }
 
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer {
+    if ([self isNativeTouchscreen]) {
+        // UTM fork: fingers go straight to the guest touchscreen; keep only the
+        // three finger swipes that toggle the keyboard/toolbar
+        return gestureRecognizer == self.swipeUp || gestureRecognizer == self.swipeDown;
+    }
     if (gestureRecognizer == self.pinch) {
         // before iOS 18 a pinch begins with two of three fingers and takes them from the three finger gestures
         return self.threePan.numberOfTouches < 3;
@@ -783,8 +790,104 @@ static CGRect CGRectClipToBounds(CGRect rect1, CGRect rect2) {
     }];
 }
 
+
+#pragma mark - Native touchscreen (UTM fork)
+
+- (BOOL)isNativeTouchscreen {
+    return [NSUserDefaults.standardUserDefaults boolForKey:@"NativeTouchscreen"];
+}
+
+- (NSMapTable<UITouch *, NSNumber *> *)nativeTouchSlots {
+    NSMapTable *slots = objc_getAssociatedObject(self, kNativeTouchSlotsKey);
+    if (!slots) {
+        slots = [NSMapTable strongToStrongObjectsMapTable];
+        objc_setAssociatedObject(self, kNativeTouchSlotsKey, slots, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    return slots;
+}
+
+- (NSDictionary *)nativeTouchEvent:(NSString *)type slot:(NSInteger)slot tracking:(NSInteger)tracking axis:(NSString *)axis value:(NSInteger)value {
+    return @{@"type": @"mtt",
+             @"data": @{@"type": type, @"slot": @(slot), @"tracking-id": @(tracking), @"axis": axis, @"value": @(value)}};
+}
+
+/// phase is one of the QMP InputMultiTouchType names: begin, update, end
+- (void)sendNativeTouches:(NSSet<UITouch *> *)touches phase:(NSString *)phase {
+    NSMapTable<UITouch *, NSNumber *> *slots = [self nativeTouchSlots];
+    CGSize displaySize = self.vmDisplay.displaySize;
+    if (displaySize.width <= 0 || displaySize.height <= 0) {
+        return;
+    }
+    BOOL ending = [phase isEqualToString:@"end"];
+    NSMutableArray *events = [NSMutableArray array];
+    for (UITouch *touch in touches) {
+        NSNumber *slotNumber = [slots objectForKey:touch];
+        if ([phase isEqualToString:@"begin"]) {
+            if (slotNumber) {
+                continue;
+            }
+            NSMutableIndexSet *used = [NSMutableIndexSet indexSet];
+            for (NSNumber *n in slots.objectEnumerator) {
+                [used addIndex:n.unsignedIntegerValue];
+            }
+            NSUInteger slot = 0;
+            while (slot < 10 && [used containsIndex:slot]) {
+                slot++;
+            }
+            if (slot >= 10) {
+                continue;
+            }
+            slotNumber = @(slot);
+            [slots setObject:slotNumber forKey:touch];
+        } else if (!slotNumber) {
+            continue;
+        }
+        NSInteger slot = slotNumber.integerValue;
+        if (ending) {
+            [events addObject:[self nativeTouchEvent:@"end" slot:slot tracking:-1 axis:@"x" value:0]];
+            [slots removeObjectForKey:touch];
+            continue;
+        }
+        CGPoint pos = [touch locationInView:self.mtkView];
+        pos.x = CGPointToPixel(self.view, pos.x);
+        pos.y = CGPointToPixel(self.view, pos.y);
+        pos = [self clipCursorToDisplay:pos];
+        NSInteger x = (NSInteger)(pos.x / displaySize.width * 0x7fff);
+        NSInteger y = (NSInteger)(pos.y / displaySize.height * 0x7fff);
+        [events addObject:[self nativeTouchEvent:phase slot:slot tracking:slot axis:@"x" value:0]];
+        [events addObject:[self nativeTouchEvent:@"data" slot:slot tracking:slot axis:@"x" value:x]];
+        [events addObject:[self nativeTouchEvent:@"data" slot:slot tracking:slot axis:@"y" value:y]];
+    }
+    if (events.count == 0) {
+        return;
+    }
+    [events addObject:@{@"type": @"btn", @"data": @{@"button": @"touch", @"down": @(slots.count > 0)}}];
+    if ([self.delegate respondsToSelector:@selector(sendTouchEvents:)]) {
+        [self.delegate sendTouchEvents:events];
+    }
+}
+
+/// Returns YES when the touches were consumed by the native touchscreen
+- (BOOL)handleNativeTouches:(NSSet<UITouch *> *)touches phase:(NSString *)phase {
+    if (![self isNativeTouchscreen]) {
+        return NO;
+    }
+    // fingers and Apple Pencil only; trackpad/mouse keep driving the cursor
+    NSSet<UITouch *> *displayTouches = [[self displayTouches:touches] objectsPassingTest:^BOOL(UITouch *touch, BOOL *stop) {
+        return touch.type == UITouchTypeDirect || touch.type == UITouchTypePencil;
+    }];
+    if (displayTouches.count == 0) {
+        return NO;
+    }
+    [self sendNativeTouches:displayTouches phase:phase];
+    return YES;
+}
+
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    UTMLog(@"utm-touch: began %lu touches (tapCount=%lu type=%ld)", (unsigned long)touches.count, (unsigned long)touches.anyObject.tapCount, (long)touches.anyObject.type);
+    if ([self handleNativeTouches:touches phase:@"begin"]) {
+        [super touchesBegan:touches withEvent:event];
+        return;
+    }
     NSSet<UITouch *> *displayTouches = [self displayTouches:touches];
     if (displayTouches.count == 0) {
         [super touchesBegan:touches withEvent:event];
@@ -846,6 +949,10 @@ static CGRect CGRectClipToBounds(CGRect rect1, CGRect rect2) {
 }
 
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if ([self handleNativeTouches:touches phase:@"update"]) {
+        [super touchesMoved:touches withEvent:event];
+        return;
+    }
     // move cursor in client mode, in server mode we handle in gesturePan
     if (!self.delegate.qemuInputLegacy && !self.vmInput.serverModeCursor && !self.isTouchScrolling) {
         for (UITouch *touch in [self displayTouches:touches]) {
@@ -857,7 +964,10 @@ static CGRect CGRectClipToBounds(CGRect rect1, CGRect rect2) {
 }
 
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    UTMLog(@"utm-touch: cancelled %lu touches (tapCount=%lu)", (unsigned long)touches.count, (unsigned long)touches.anyObject.tapCount);
+    if ([self handleNativeTouches:touches phase:@"end"]) {
+        [super touchesCancelled:touches withEvent:event];
+        return;
+    }
     // release click in client mode, in server mode we handle in gesturePan
     if (!self.delegate.qemuInputLegacy && !self.vmInput.serverModeCursor && !self.isTouchScrolling && [self displayTouches:touches].count > 0) {
         [self dragCursor:UIGestureRecognizerStateEnded primary:YES secondary:YES middle:YES];
@@ -866,6 +976,10 @@ static CGRect CGRectClipToBounds(CGRect rect1, CGRect rect2) {
 }
 
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if ([self handleNativeTouches:touches phase:@"end"]) {
+        [super touchesEnded:touches withEvent:event];
+        return;
+    }
     // release click in client mode, in server mode we handle in gesturePan
     if (!self.delegate.qemuInputLegacy && !self.vmInput.serverModeCursor && !self.isTouchScrolling && [self displayTouches:touches].count > 0) {
         [self dragCursor:UIGestureRecognizerStateEnded primary:YES secondary:YES middle:YES];

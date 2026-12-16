@@ -18,6 +18,9 @@ import Foundation
 
 /// Common methods for all SPICE virtual machines
 protocol UTMSpiceVirtualMachine: UTMVirtualMachine where Configuration == UTMQemuConfiguration {
+    /// Send multi-touch events (QMP input-send-event) to the native touchscreen
+    func sendTouchEvents(_ events: [[String: Any]])
+    
     /// Set when VM is running with saving changes
     var isRunningAsDisposible: Bool { get }
     
@@ -183,4 +186,8 @@ extension UTMSpiceVirtualMachine {
     @MainActor var isHeadless: Bool {
         config.displays.isEmpty && config.serials.filter({ $0.mode == .builtin }).isEmpty
     }
+}
+
+extension UTMSpiceVirtualMachine {
+    func sendTouchEvents(_ events: [[String: Any]]) {}
 }

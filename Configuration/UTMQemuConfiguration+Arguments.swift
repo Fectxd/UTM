@@ -1166,6 +1166,13 @@ import Virtualization // for getting network interfaces
     }
 
     @QEMUArgumentBuilder private var otherInputsArguments: [QEMUArgument] {
+        #if os(iOS)
+        // UTM fork: native multi-touch for Windows (vioinput) guests
+        if UserDefaults.standard.bool(forKey: "NativeTouchscreen") {
+            f("-device")
+            f("virtio-multitouch-pci,id=utm-touch0")
+        }
+        #endif
         if isClassicMacNewWorld {
             f("-device")
             f("virtio-tablet-pci")

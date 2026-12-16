@@ -41,4 +41,5 @@ import Foundation
     func serialDidError(_ error: String)
     func requestInputTablet(_ tablet: Bool)
     func displayDidRequestInputDeck(_ deck: VMInputDeck)
+    @objc optional func sendTouchEvents(_ events: [[String: Any]])
 }

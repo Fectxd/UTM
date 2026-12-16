@@ -128,15 +128,15 @@ jobs:
           mkdir -p out/ipa out/hv
           ./scripts/package.sh ipa UTM.xcarchive out/ipa
           ./scripts/package.sh ipa-hv UTM.xcarchive out/hv
-          mv out/ipa/UTM.ipa UTM-meshtrace.ipa
-          mv out/hv/UTM.ipa UTM-HV-meshtrace.ipa
-      - name: Upload UTM-meshtrace.ipa
+          mv out/ipa/UTM.ipa UTM-touch.ipa
+          mv out/hv/UTM.ipa UTM-HV-touch.ipa
+      - name: Upload UTM-touch.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: UTM-meshtrace-${{ matrix.runner }}.ipa
-          path: UTM-meshtrace.ipa
-      - name: Upload UTM-HV-meshtrace.ipa
+          name: UTM-touch-${{ matrix.runner }}.ipa
+          path: UTM-touch.ipa
+      - name: Upload UTM-HV-touch.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: UTM-HV-meshtrace-${{ matrix.runner }}.ipa
-          path: UTM-HV-meshtrace.ipa
+          name: UTM-HV-touch-${{ matrix.runner }}.ipa
+          path: UTM-HV-touch.ipa

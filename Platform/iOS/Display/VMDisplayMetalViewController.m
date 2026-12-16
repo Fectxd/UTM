@@ -158,7 +158,6 @@ static const NSInteger kResizeTimeoutSecs = 5;
 
 - (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
     [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
-    UTMLog(@"utm-touch: view will transition to (%f, %f)", size.width, size.height);
     [coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext>  _Nonnull context) {
         [self displayAreaDidChangeToSize:[self displayAreaSizeForViewSize:size]];
     }];
@@ -492,7 +491,6 @@ static const NSInteger kResizeTimeoutSecs = 5;
             self.delegate.displayViewSize = [self convertSizeToNative:currentViewSize];
             [self.delegate display:self.vmDisplay didResizeTo:displaySize];
         }
-        UTMLog(@"utm-touch: requesting scene geometry update");
         [self.view.window.windowScene requestGeometryUpdateWithPreferences:geoPref errorHandler:nil];
     });
 #else

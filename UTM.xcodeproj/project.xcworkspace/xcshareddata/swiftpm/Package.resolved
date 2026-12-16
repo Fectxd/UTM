@@ -58,10 +58,10 @@
     {
       "identity" : "qemukit",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/utmapp/QEMUKit.git",
+      "location" : "https://github.com/Fectxd/QEMUKit.git",
       "state" : {
         "branch" : "main",
-        "revision" : "0a62428bba7b246d36a4852cddc4d5c79d98fafb"
+        "revision" : "8c80819404e74ff6742e9790b37490f192ac4b9b"
       }
     },
     {

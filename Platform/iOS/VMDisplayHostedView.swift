@@ -149,6 +149,10 @@ struct VMDisplayHostedView: UIViewControllerRepresentable {
         func requestInputTablet(_ tablet: Bool) {
             vm.requestInputTablet(tablet)
         }
+        
+        func sendTouchEvents(_ events: [[String: Any]]) {
+            vm.sendTouchEvents(events)
+        }
 
         func displayDidRequestInputDeck(_ deck: VMInputDeck) {
             state.requestInputDeck(deck)

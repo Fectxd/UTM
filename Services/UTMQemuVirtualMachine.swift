@@ -917,6 +917,19 @@ extension UTMQemuVirtualMachine {
         }
     }
 
+    func sendTouchEvents(_ events: [[String: Any]]) {
+        let args: [String: Any] = ["device": "utm-touch0", "events": events]
+        if let monitor = UTMTouchMonitorCache.monitors.object(forKey: self) {
+            monitor.qmpExecute("input-send-event", arguments: args, withCompletion: nil)
+            return
+        }
+        Task {
+            guard let monitor = await monitor else { return }
+            UTMTouchMonitorCache.monitors.setObject(monitor, forKey: self)
+            monitor.qmpExecute("input-send-event", arguments: args, withCompletion: nil)
+        }
+    }
+
     func requestInputTablet(_ tablet: Bool) {
         guard !changeCursorRequestInProgress else {
             return
@@ -1201,4 +1214,9 @@ extension UTMQemuVirtualMachineError: LocalizedError {
             return NSLocalizedString("This build of UTM does not have the entitlement for Shared Network, Host Only or Bridged networking. Change the network mode to Emulated VLAN.", comment: "UTMQemuVirtualMachine")
         }
     }
+}
+
+/// Caches the QMP monitor so touch events go out in order on its serial queue.
+private enum UTMTouchMonitorCache {
+    static let monitors = NSMapTable<UTMQemuVirtualMachine, QEMUMonitor>.weakToWeakObjects()
 }
