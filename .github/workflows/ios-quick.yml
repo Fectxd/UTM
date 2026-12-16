@@ -128,15 +128,15 @@ jobs:
           mkdir -p out/ipa out/hv
           ./scripts/package.sh ipa UTM.xcarchive out/ipa
           ./scripts/package.sh ipa-hv UTM.xcarchive out/hv
-          mv out/ipa/UTM.ipa UTM-blobalign.ipa
-          mv out/hv/UTM.ipa UTM-HV-blobalign.ipa
-      - name: Upload UTM-blobalign.ipa
+          mv out/ipa/UTM.ipa UTM-meshskip.ipa
+          mv out/hv/UTM.ipa UTM-HV-meshskip.ipa
+      - name: Upload UTM-meshskip.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: UTM-blobalign-${{ matrix.runner }}.ipa
-          path: UTM-blobalign.ipa
-      - name: Upload UTM-HV-blobalign.ipa
+          name: UTM-meshskip-${{ matrix.runner }}.ipa
+          path: UTM-meshskip.ipa
+      - name: Upload UTM-HV-meshskip.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: UTM-HV-blobalign-${{ matrix.runner }}.ipa
-          path: UTM-HV-blobalign.ipa
+          name: UTM-HV-meshskip-${{ matrix.runner }}.ipa
+          path: UTM-HV-meshskip.ipa

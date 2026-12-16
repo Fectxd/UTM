@@ -1,6 +1,6 @@
-diff -ru a/src/airconv/airconv_public.h b/src/airconv/airconv_public.h
+diff -ruN a/src/airconv/airconv_public.h b/src/airconv/airconv_public.h
 --- a/src/airconv/airconv_public.h	2026-12-14 16:14:48.414099854 +0800
-+++ b/src/airconv/airconv_public.h	2026-12-14 16:15:20.200160453 +0800
++++ b/src/airconv/airconv_public.h	2026-12-15 16:23:02.638272406 +0800
 @@ -257,6 +257,9 @@
     * bit-reinterprets, and Metal rejects the pipeline otherwise). */
    uint32_t uint_output_reg_mask;
@@ -11,9 +11,9 @@ diff -ru a/src/airconv/airconv_public.h b/src/airconv/airconv_public.h
  };
  
  struct SM50_IA_INPUT_ELEMENT {
-diff -ru a/src/airconv/dxbc_converter.cpp b/src/airconv/dxbc_converter.cpp
+diff -ruN a/src/airconv/dxbc_converter.cpp b/src/airconv/dxbc_converter.cpp
 --- a/src/airconv/dxbc_converter.cpp	2026-12-14 16:14:49.322118048 +0800
-+++ b/src/airconv/dxbc_converter.cpp	2026-12-14 16:15:20.204803969 +0800
++++ b/src/airconv/dxbc_converter.cpp	2026-12-15 16:23:02.638441518 +0800
 @@ -253,6 +253,7 @@
    uint32_t pso_unorm_output_reg_mask = 0;
    uint32_t pso_uint_output_reg_mask = 0;
@@ -38,9 +38,9 @@ diff -ru a/src/airconv/dxbc_converter.cpp b/src/airconv/dxbc_converter.cpp
      for (auto &p : pShaderInternal->signature_handlers) {
        p(sig_ctx);
      }
-diff -ru a/src/airconv/dxbc_converter.hpp b/src/airconv/dxbc_converter.hpp
+diff -ruN a/src/airconv/dxbc_converter.hpp b/src/airconv/dxbc_converter.hpp
 --- a/src/airconv/dxbc_converter.hpp	2026-12-14 16:14:48.818107949 +0800
-+++ b/src/airconv/dxbc_converter.hpp	2026-12-14 16:15:20.202355902 +0800
++++ b/src/airconv/dxbc_converter.hpp	2026-12-15 16:23:02.638589087 +0800
 @@ -275,6 +275,9 @@
  pop_output_reg_fix_unorm(uint32_t from_reg, uint32_t mask, uint32_t to_element);
  
@@ -68,9 +68,9 @@ diff -ru a/src/airconv/dxbc_converter.hpp b/src/airconv/dxbc_converter.hpp
  };
  
  struct MeshOutputContext {
-diff -ru a/src/airconv/dxbc_converter_basicblock.cpp b/src/airconv/dxbc_converter_basicblock.cpp
+diff -ruN a/src/airconv/dxbc_converter_basicblock.cpp b/src/airconv/dxbc_converter_basicblock.cpp
 --- a/src/airconv/dxbc_converter_basicblock.cpp	2026-12-14 16:14:50.234136321 +0800
-+++ b/src/airconv/dxbc_converter_basicblock.cpp	2026-12-14 16:15:20.208575200 +0800
++++ b/src/airconv/dxbc_converter_basicblock.cpp	2026-12-15 16:23:02.638695023 +0800
 @@ -320,6 +320,19 @@
    };
  }
@@ -91,9 +91,9 @@ diff -ru a/src/airconv/dxbc_converter_basicblock.cpp b/src/airconv/dxbc_converte
  std::function<IRValue(pvalue)> pop_output_reg_sanitize_pos(uint32_t from_reg, uint32_t mask, uint32_t to_element) {
    return [=](pvalue ret) {
      return make_irvalue_bind([=](context ctx) -> IRValue {
-diff -ru a/src/airconv/dxbc_signature.cpp b/src/airconv/dxbc_signature.cpp
+diff -ruN a/src/airconv/dxbc_signature.cpp b/src/airconv/dxbc_signature.cpp
 --- a/src/airconv/dxbc_signature.cpp	2026-12-14 16:14:49.822128066 +0800
-+++ b/src/airconv/dxbc_signature.cpp	2026-12-14 16:15:20.206673939 +0800
++++ b/src/airconv/dxbc_signature.cpp	2026-12-15 16:23:02.638813200 +0800
 @@ -637,6 +637,10 @@
            });
          }
@@ -105,18 +105,9 @@ diff -ru a/src/airconv/dxbc_signature.cpp b/src/airconv/dxbc_signature.cpp
              ctx.unorm_output_reg_mask & (1 << reg))
            ctx.epilogue >> pop_output_reg_fix_unorm(reg, mask, assigned_index);
          else
-Only in b/src: d3d10
-Only in b/src/d3d11: d3d11.cpp
-Only in b/src/d3d11: d3d11_annotation.hpp
-Only in b/src/d3d11: d3d11_buffer.cpp
-Only in b/src/d3d11: d3d11_class_linkage.cpp
-Only in b/src/d3d11: d3d11_class_linkage.hpp
-Only in b/src/d3d11: d3d11_context.hpp
-Only in b/src/d3d11: d3d11_context_def.cpp
-Only in b/src/d3d11: d3d11_context_imm.cpp
-diff -ru a/src/d3d11/d3d11_context_impl.cpp b/src/d3d11/d3d11_context_impl.cpp
+diff -ruN a/src/d3d11/d3d11_context_impl.cpp b/src/d3d11/d3d11_context_impl.cpp
 --- a/src/d3d11/d3d11_context_impl.cpp	2026-12-14 16:14:57.598283872 +0800
-+++ b/src/d3d11/d3d11_context_impl.cpp	2026-12-14 18:58:26.504052034 +0800
++++ b/src/d3d11/d3d11_context_impl.cpp	2026-12-16 08:11:04.276128792 +0800
 @@ -1012,6 +1012,9 @@
              dst_level = DstSubresource % Dst.Texture2DDesc.MipLevels,
              dst_slice = DstSubresource / Dst.Texture2DDesc.MipLevels, SrcSubresource,
@@ -163,10 +154,38 @@ diff -ru a/src/d3d11/d3d11_context_impl.cpp b/src/d3d11/d3d11_context_impl.cpp
          };
  
          if (dsv.Texture.ptr()) {
-Only in b/src/d3d11: d3d11_context_state.hpp
-diff -ru a/src/d3d11/d3d11_device.cpp b/src/d3d11/d3d11_device.cpp
+@@ -5154,7 +5170,16 @@
+   template <bool IndexedDraw>
+   DrawCallStatus
+   FinalizeCurrentRenderPipeline() {
++    // UTM fork experiment: tessellation and non-passthrough geometry shaders
++    // run as Metal mesh pipelines; on pre-Apple9 GPUs (M1/M2 on iPadOS 16)
++    // these are suspected of crashing the GPU firmware.  Skip such draws.
++    const bool skip_mesh = !device->GetMTLDevice().supportsFamily(WMTGPUFamilyApple9);
+     if (state_.ShaderStages[PipelineStage::Hull].Shader) {
++      if (skip_mesh) {
++        static bool warned = false;
++        if (!warned) { warned = true; WARN("utm: skipping tessellation draws (mesh pipeline experiment)"); }
++        return DrawCallStatus::Invalid;
++      }
+       return FinalizeTessellationRenderPipeline<IndexedDraw>();
+     }
+     if (cmdbuf_state == CommandBufferState::RenderPipelineReady)
+@@ -5162,6 +5187,11 @@
+     auto GS = GetManagedShader<PipelineStage::Geometry>();
+     if (GS) {
+       if (GS->reflection().GeometryShader.GSPassThrough == ~0u) {
++        if (skip_mesh) {
++          static bool warned = false;
++          if (!warned) { warned = true; WARN("utm: skipping geometry shader draws (mesh pipeline experiment)"); }
++          return DrawCallStatus::Invalid;
++        }
+         return FinalizeGeometryRenderPipeline<IndexedDraw>();
+       }
+     }
+diff -ruN a/src/d3d11/d3d11_device.cpp b/src/d3d11/d3d11_device.cpp
 --- a/src/d3d11/d3d11_device.cpp	2026-12-14 23:04:47.927105991 +0800
-+++ b/src/d3d11/d3d11_device.cpp	2026-12-14 23:04:47.966643492 +0800
++++ b/src/d3d11/d3d11_device.cpp	2026-12-15 16:23:02.639314482 +0800
 @@ -840,6 +840,9 @@
      // seems some pixel format doesn't support MSAA
      // https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf
@@ -177,22 +196,9 @@ diff -ru a/src/d3d11/d3d11_device.cpp b/src/d3d11/d3d11_device.cpp
      if (GetMTLDevice().supportsTextureSampleCount(SampleCount)) {
        *pNumQualityLevels = 1; // always 1: in metal there is no concept of
                                // Quality Level (so is it in vulkan iirc)
-Only in b/src/d3d11: d3d11_device.hpp
-Only in b/src/d3d11: d3d11_device_child.hpp
-Only in b/src/d3d11: d3d11_enumerable.cpp
-Only in b/src/d3d11: d3d11_enumerable.hpp
-Only in b/src/d3d11: d3d11_fence.cpp
-Only in b/src/d3d11: d3d11_fence.hpp
-Only in b/src/d3d11: d3d11_input_layout.cpp
-Only in b/src/d3d11: d3d11_input_layout.hpp
-Only in b/src/d3d11: d3d11_inspection.cpp
-Only in b/src/d3d11: d3d11_inspection.hpp
-Only in b/src/d3d11: d3d11_interfaces.hpp
-Only in b/src/d3d11: d3d11_multithread.cpp
-Only in b/src/d3d11: d3d11_multithread.hpp
-diff -ru a/src/d3d11/d3d11_pipeline.cpp b/src/d3d11/d3d11_pipeline.cpp
+diff -ruN a/src/d3d11/d3d11_pipeline.cpp b/src/d3d11/d3d11_pipeline.cpp
 --- a/src/d3d11/d3d11_pipeline.cpp	2026-12-14 16:14:55.038232578 +0800
-+++ b/src/d3d11/d3d11_pipeline.cpp	2026-12-14 16:15:46.672177354 +0800
++++ b/src/d3d11/d3d11_pipeline.cpp	2026-12-15 16:23:02.639452989 +0800
 @@ -43,7 +43,8 @@
            pDesc->SampleMask, pDesc->BlendState->IsDualSourceBlending(),
            depth_stencil_format == WMTPixelFormatInvalid,
@@ -211,9 +217,9 @@ diff -ru a/src/d3d11/d3d11_pipeline.cpp b/src/d3d11/d3d11_pipeline.cpp
  
      info.input_primitive_topology = topology_class;
      info.raster_sample_count = SampleCount;
-diff -ru a/src/d3d11/d3d11_pipeline.hpp b/src/d3d11/d3d11_pipeline.hpp
+diff -ruN a/src/d3d11/d3d11_pipeline.hpp b/src/d3d11/d3d11_pipeline.hpp
 --- a/src/d3d11/d3d11_pipeline.hpp	2026-12-14 16:14:52.178175273 +0800
-+++ b/src/d3d11/d3d11_pipeline.hpp	2026-12-14 20:54:44.706225446 +0800
++++ b/src/d3d11/d3d11_pipeline.hpp	2026-12-15 16:23:02.639546348 +0800
 @@ -142,6 +142,46 @@
  
  namespace dxmt {
@@ -261,11 +267,9 @@ diff -ru a/src/d3d11/d3d11_pipeline.hpp b/src/d3d11/d3d11_pipeline.hpp
  /* D3D11 leaves color writes undefined when the shader output and RTV
   * component types mismatch; Metal instead fails pipeline creation.
   * Drop only writes a mismatch can actually reach: float-declared
-Only in b/src/d3d11: d3d11_pipeline_cache.cpp
-Only in b/src/d3d11: d3d11_pipeline_cache.hpp
-diff -ru a/src/d3d11/d3d11_pipeline_gs.cpp b/src/d3d11/d3d11_pipeline_gs.cpp
+diff -ruN a/src/d3d11/d3d11_pipeline_gs.cpp b/src/d3d11/d3d11_pipeline_gs.cpp
 --- a/src/d3d11/d3d11_pipeline_gs.cpp	2026-12-14 16:14:56.054252936 +0800
-+++ b/src/d3d11/d3d11_pipeline_gs.cpp	2026-12-14 16:15:46.672483960 +0800
++++ b/src/d3d11/d3d11_pipeline_gs.cpp	2026-12-15 16:23:02.639640198 +0800
 @@ -61,7 +61,8 @@
            pDesc->SampleMask, pDesc->BlendState->IsDualSourceBlending(),
            depth_stencil_format == WMTPixelFormatInvalid,
@@ -284,9 +288,9 @@ diff -ru a/src/d3d11/d3d11_pipeline_gs.cpp b/src/d3d11/d3d11_pipeline_gs.cpp
  
      info.raster_sample_count = SampleCount;
  
-diff -ru a/src/d3d11/d3d11_pipeline_ts.cpp b/src/d3d11/d3d11_pipeline_ts.cpp
+diff -ruN a/src/d3d11/d3d11_pipeline_ts.cpp b/src/d3d11/d3d11_pipeline_ts.cpp
 --- a/src/d3d11/d3d11_pipeline_ts.cpp	2026-12-14 16:14:56.658265038 +0800
-+++ b/src/d3d11/d3d11_pipeline_ts.cpp	2026-12-14 16:15:46.672795839 +0800
++++ b/src/d3d11/d3d11_pipeline_ts.cpp	2026-12-15 16:23:02.639726626 +0800
 @@ -81,7 +81,8 @@
            pDesc->SampleMask, pDesc->BlendState->IsDualSourceBlending(),
            depth_stencil_format == WMTPixelFormatInvalid,
@@ -305,12 +309,9 @@ diff -ru a/src/d3d11/d3d11_pipeline_ts.cpp b/src/d3d11/d3d11_pipeline_ts.cpp
  
      info.raster_sample_count = SampleCount;
      // so far it's a fixed constant
-Only in b/src/d3d11: d3d11_query.cpp
-Only in b/src/d3d11: d3d11_query.hpp
-Only in b/src/d3d11: d3d11_resource.hpp
-diff -ru a/src/d3d11/d3d11_resource_helper.cpp b/src/d3d11/d3d11_resource_helper.cpp
+diff -ruN a/src/d3d11/d3d11_resource_helper.cpp b/src/d3d11/d3d11_resource_helper.cpp
 --- a/src/d3d11/d3d11_resource_helper.cpp	2026-12-14 16:14:58.258297097 +0800
-+++ b/src/d3d11/d3d11_resource_helper.cpp	2026-12-14 23:04:47.967340608 +0800
++++ b/src/d3d11/d3d11_resource_helper.cpp	2026-12-15 16:23:02.639828022 +0800
 @@ -366,6 +366,11 @@
      // decoder not supported: D3D11_BIND_DECODER, D3D11_BIND_VIDEO_ENCODER
    }
@@ -334,11 +335,9 @@ diff -ru a/src/d3d11/d3d11_resource_helper.cpp b/src/d3d11/d3d11_resource_helper
          if (!pDevice->GetMTLDevice().supportsTextureSampleCount(SampleCount)) {
            ERR("CreateMTLTextureDescriptorInternal: sample count ", SampleCount,
                " is not supported.");
-Only in b/src/d3d11: d3d11_resource_staging.cpp
-Only in b/src/d3d11: d3d11_resource_view_helper.cpp
-diff -ru a/src/d3d11/d3d11_shader.cpp b/src/d3d11/d3d11_shader.cpp
+diff -ruN a/src/d3d11/d3d11_shader.cpp b/src/d3d11/d3d11_shader.cpp
 --- a/src/d3d11/d3d11_shader.cpp	2026-12-14 16:14:51.270157079 +0800
-+++ b/src/d3d11/d3d11_shader.cpp	2026-12-14 16:15:20.212037248 +0800
++++ b/src/d3d11/d3d11_shader.cpp	2026-12-15 16:23:02.639945476 +0800
 @@ -172,6 +172,7 @@
    h.update(variant.unorm_output_reg_mask);
    h.update(variant.uint_output_reg_mask);
@@ -355,9 +354,9 @@ diff -ru a/src/d3d11/d3d11_shader.cpp b/src/d3d11/d3d11_shader.cpp
  
      sm50_bitcode_t compile_result = nullptr;
      sm50_error_t sm50_err = nullptr;
-diff -ru a/src/d3d11/d3d11_shader.hpp b/src/d3d11/d3d11_shader.hpp
+diff -ruN a/src/d3d11/d3d11_shader.hpp b/src/d3d11/d3d11_shader.hpp
 --- a/src/d3d11/d3d11_shader.hpp	2026-12-14 16:14:50.638144416 +0800
-+++ b/src/d3d11/d3d11_shader.hpp	2026-12-14 16:15:20.210035966 +0800
++++ b/src/d3d11/d3d11_shader.hpp	2026-12-15 16:23:02.640048267 +0800
 @@ -106,8 +106,10 @@
    uint32_t unorm_output_reg_mask;
    uint32_t uint_output_reg_mask;
@@ -369,30 +368,9 @@ diff -ru a/src/d3d11/d3d11_shader.hpp b/src/d3d11/d3d11_shader.hpp
             dual_source_blending == rhs.dual_source_blending &&
             disable_depth_output == rhs.disable_depth_output &&
             unorm_output_reg_mask == rhs.unorm_output_reg_mask &&
-Only in b/src/d3d11: d3d11_state_object.cpp
-Only in b/src/d3d11: d3d11_state_object.hpp
-Only in b/src/d3d11: d3d11_swapchain.cpp
-Only in b/src/d3d11: d3d11_swapchain.hpp
-Only in b/src/d3d11: d3d11_texture.cpp
-Only in b/src/d3d11: d3d11_texture.hpp
-Only in b/src/d3d11: d3d11_texture_device.cpp
-Only in b/src/d3d11: d3d11_texture_dynamic.cpp
-Only in b/src/d3d11: d3d11_texture_linear.cpp
-Only in b/src/d3d11: d3d11_texture_shared_native.cpp
-Only in b/src/d3d11: d3d11_texture_shared_native.hpp
-Only in b/src/d3d11: d3d11_view.hpp
-Only in b/src/dxmt: dxmt_allocation.cpp
-Only in b/src/dxmt: dxmt_allocation.hpp
-Only in b/src/dxmt: dxmt_bc_emulation.cpp
-Only in b/src/dxmt: dxmt_bc_emulation.hpp
-Only in b/src/dxmt: dxmt_binding_set.hpp
-Only in b/src/dxmt: dxmt_buffer.cpp
-Only in b/src/dxmt: dxmt_buffer.hpp
-Only in b/src/dxmt: dxmt_capture.cpp
-Only in b/src/dxmt: dxmt_capture.hpp
-diff -ru a/src/dxmt/dxmt_command.cpp b/src/dxmt/dxmt_command.cpp
+diff -ruN a/src/dxmt/dxmt_command.cpp b/src/dxmt/dxmt_command.cpp
 --- a/src/dxmt/dxmt_command.cpp	2026-12-14 18:34:19.266516093 +0800
-+++ b/src/dxmt/dxmt_command.cpp	2026-12-14 18:34:19.320335622 +0800
++++ b/src/dxmt/dxmt_command.cpp	2026-12-15 16:23:02.640048267 +0800
 @@ -144,6 +144,13 @@
    // enforce array render target for now
    view = texture->checkViewUseArray(view, true);
@@ -421,9 +399,9 @@ diff -ru a/src/dxmt/dxmt_command.cpp b/src/dxmt/dxmt_command.cpp
    setcolor.bytes.set(temp);
    setcolor.length = sizeof(color);
    setcolor.index = kCustomBufferArgumentIndex0;
-diff -ru a/src/dxmt/dxmt_command.hpp b/src/dxmt/dxmt_command.hpp
+diff -ruN a/src/dxmt/dxmt_command.hpp b/src/dxmt/dxmt_command.hpp
 --- a/src/dxmt/dxmt_command.hpp	2026-12-14 18:34:19.270516174 +0800
-+++ b/src/dxmt/dxmt_command.hpp	2026-12-14 18:34:19.294606740 +0800
++++ b/src/dxmt/dxmt_command.hpp	2026-12-15 16:23:02.640262377 +0800
 @@ -227,6 +227,7 @@
    std::unordered_map<WMTPixelFormat, WMT::Reference<WMT::RenderPipelineState>> pso_cache_;
    Rc<Texture> clearing_texture_;
@@ -432,25 +410,9 @@ diff -ru a/src/dxmt/dxmt_command.hpp b/src/dxmt/dxmt_command.hpp
  };
  
  class DepthStencilBlitContext {
-Only in b/src/dxmt: dxmt_command_constants.hpp
-Only in b/src/dxmt: dxmt_command_list.hpp
-Only in b/src/dxmt: dxmt_command_queue.cpp
-Only in b/src/dxmt: dxmt_command_queue.hpp
-Only in b/src/dxmt: dxmt_context.cpp
-Only in b/src/dxmt: dxmt_context.hpp
-Only in b/src/dxmt: dxmt_counter.cpp
-Only in b/src/dxmt: dxmt_counter.hpp
-Only in b/src/dxmt: dxmt_deptrack.cpp
-Only in b/src/dxmt: dxmt_deptrack.hpp
-Only in b/src/dxmt: dxmt_device.cpp
-Only in b/src/dxmt: dxmt_device.hpp
-Only in b/src/dxmt: dxmt_dynamic.cpp
-Only in b/src/dxmt: dxmt_dynamic.hpp
-Only in b/src/dxmt: dxmt_fence.cpp
-Only in b/src/dxmt: dxmt_fence.hpp
-diff -ru a/src/dxmt/dxmt_format.cpp b/src/dxmt/dxmt_format.cpp
+diff -ruN a/src/dxmt/dxmt_format.cpp b/src/dxmt/dxmt_format.cpp
 --- a/src/dxmt/dxmt_format.cpp	2026-12-14 23:04:57.527294624 +0800
-+++ b/src/dxmt/dxmt_format.cpp	2026-12-14 23:04:47.965172638 +0800
++++ b/src/dxmt/dxmt_format.cpp	2026-12-15 16:23:02.640356565 +0800
 @@ -39,7 +39,11 @@
  FormatCapabilityInspector::Inspect(WMT::Device device) {
    if (device.supportsFamily(WMTGPUFamilyApple7)) {
@@ -464,31 +426,3 @@ diff -ru a/src/dxmt/dxmt_format.cpp b/src/dxmt/dxmt_format.cpp
      APPEND_CAP(WMTPixelFormatR8Unorm, ALL_CAP | TEXTURE_BUFFER_ALL_CAP)
      APPEND_CAP(WMTPixelFormatR8Unorm_sRGB, ALL_CAP)
      APPEND_CAP(WMTPixelFormatR8Snorm, ALL_CAP | TEXTURE_BUFFER_READ_OR_WRITE)
-Only in b/src/dxmt: dxmt_format.hpp
-Only in b/src/dxmt: dxmt_hud_state.cpp
-Only in b/src/dxmt: dxmt_hud_state.hpp
-Only in b/src/dxmt: dxmt_info.cpp
-Only in b/src/dxmt: dxmt_info.hpp
-Only in b/src/dxmt: dxmt_names.cpp
-Only in b/src/dxmt: dxmt_names.hpp
-Only in b/src/dxmt: dxmt_occlusion_query.hpp
-Only in b/src/dxmt: dxmt_presenter.cpp
-Only in b/src/dxmt: dxmt_presenter.hpp
-Only in b/src/dxmt: dxmt_residency.hpp
-Only in b/src/dxmt: dxmt_resource_initializer.cpp
-Only in b/src/dxmt: dxmt_resource_initializer.hpp
-Only in b/src/dxmt: dxmt_ring_bump_allocator.hpp
-Only in b/src/dxmt: dxmt_sampler.cpp
-Only in b/src/dxmt: dxmt_sampler.hpp
-Only in b/src/dxmt: dxmt_scaler.cpp
-Only in b/src/dxmt: dxmt_scaler.hpp
-Only in b/src/dxmt: dxmt_shader_cache.cpp
-Only in b/src/dxmt: dxmt_shader_cache.hpp
-Only in b/src/dxmt: dxmt_staging.cpp
-Only in b/src/dxmt: dxmt_staging.hpp
-Only in b/src/dxmt: dxmt_statistics.hpp
-Only in b/src/dxmt: dxmt_subresource.cpp
-Only in b/src/dxmt: dxmt_subresource.hpp
-Only in b/src/dxmt: dxmt_tasks.hpp
-Only in b/src/dxmt: dxmt_texture.cpp
-Only in b/src/dxmt: dxmt_texture.hpp
