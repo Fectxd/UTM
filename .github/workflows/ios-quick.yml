@@ -2,7 +2,7 @@ name: iOS quick build (prebuilt upstream sysroot)
 on:
   push:
     branches:
-      - 'ios-blobalign'
+      - 'ios-atomic'
   workflow_dispatch:
     inputs:
       sysroot_artifact_id:
@@ -128,15 +128,15 @@ jobs:
           mkdir -p out/ipa out/hv
           ./scripts/package.sh ipa UTM.xcarchive out/ipa
           ./scripts/package.sh ipa-hv UTM.xcarchive out/hv
-          mv out/ipa/UTM.ipa UTM-meshskip.ipa
-          mv out/hv/UTM.ipa UTM-HV-meshskip.ipa
-      - name: Upload UTM-meshskip.ipa
+          mv out/ipa/UTM.ipa UTM-meshatomic.ipa
+          mv out/hv/UTM.ipa UTM-HV-meshatomic.ipa
+      - name: Upload UTM-meshatomic.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: UTM-meshskip-${{ matrix.runner }}.ipa
-          path: UTM-meshskip.ipa
-      - name: Upload UTM-HV-meshskip.ipa
+          name: UTM-meshatomic-${{ matrix.runner }}.ipa
+          path: UTM-meshatomic.ipa
+      - name: Upload UTM-HV-meshatomic.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: UTM-HV-meshskip-${{ matrix.runner }}.ipa
-          path: UTM-HV-meshskip.ipa
+          name: UTM-HV-meshatomic-${{ matrix.runner }}.ipa
+          path: UTM-HV-meshatomic.ipa

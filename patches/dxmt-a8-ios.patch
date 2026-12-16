@@ -311,8 +311,19 @@ diff -ruN a/src/d3d11/d3d11_pipeline_ts.cpp b/src/d3d11/d3d11_pipeline_ts.cpp
      // so far it's a fixed constant
 diff -ruN a/src/d3d11/d3d11_resource_helper.cpp b/src/d3d11/d3d11_resource_helper.cpp
 --- a/src/d3d11/d3d11_resource_helper.cpp	2026-12-14 16:14:58.258297097 +0800
-+++ b/src/d3d11/d3d11_resource_helper.cpp	2026-12-15 16:23:02.639828022 +0800
-@@ -366,6 +366,11 @@
++++ b/src/d3d11/d3d11_resource_helper.cpp	2026-12-16 08:48:18.396007525 +0800
+@@ -360,12 +360,22 @@
+           metal_format.PixelFormat == WMTPixelFormatR32Sint ||
+           (metal_format.PixelFormat == WMTPixelFormatRG32Uint &&
+            pDevice->GetMTLDevice().supportsFamily(WMTGPUFamilyApple8))) {
++#if defined(__APPLE__)
++        // MTLTextureUsageShaderAtomic (0x20) is iOS 17 / macOS 14 API; older
++        // Metal asserts on unknown usage bits.
++        if (__builtin_available(iOS 17.0, macOS 14.0, *))
++#endif
+         metal_usage |= WMTTextureUsageShaderAtomic;
+       }
+     }
      // decoder not supported: D3D11_BIND_DECODER, D3D11_BIND_VIDEO_ENCODER
    }
  
@@ -324,7 +335,7 @@ diff -ruN a/src/d3d11/d3d11_resource_helper.cpp b/src/d3d11/d3d11_resource_helpe
    if (metal_format.Flag & MTL_DXGI_FORMAT_TYPELESS) {
      // well this is necessary for passing validation layer
      metal_usage |= WMTTextureUsagePixelFormatView;
-@@ -432,6 +437,10 @@
+@@ -432,6 +442,10 @@
        }
      } else {
        if (SampleCount > 1) {
