@@ -86,6 +86,9 @@ class Main {
             try? Tips.configure()
         }
         #endif
+        #if os(iOS)
+        startFootprintMonitor()
+        #endif
         UTMApp.main()
     }
     
@@ -146,3 +149,39 @@ class Main {
         }
     }
 }
+
+#if os(iOS)
+import Darwin
+
+/// UTM fork: log the app's memory footprint (what jetsam compares against the
+/// per-process limit) whenever it moves by 128 MB, to see how 3D workloads grow.
+private var footprintTimer: DispatchSourceTimer?
+private var lastFootprintMB: UInt64 = 0
+private var peakFootprintMB: UInt64 = 0
+
+private func currentFootprintMB() -> UInt64 {
+    var info = task_vm_info_data_t()
+    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+    let kr = withUnsafeMutablePointer(to: &info) {
+        $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+            task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+        }
+    }
+    return kr == KERN_SUCCESS ? info.phys_footprint / 1_048_576 : 0
+}
+
+private func startFootprintMonitor() {
+    let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+    timer.schedule(deadline: .now() + 5, repeating: 2)
+    timer.setEventHandler {
+        let mb = currentFootprintMB()
+        peakFootprintMB = max(peakFootprintMB, mb)
+        if mb > lastFootprintMB + 128 || mb + 128 < lastFootprintMB {
+            lastFootprintMB = mb
+            logger.info("MEM: footprint \(mb) MB (peak \(peakFootprintMB) MB)")
+        }
+    }
+    timer.resume()
+    footprintTimer = timer
+}
+#endif
