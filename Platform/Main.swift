@@ -178,7 +178,7 @@ private func logMemory() {
         logger.error("MEM: task_info failed kr=\(kr) count=\(count); metal \(metal) MB avail \(avail) MB")
         return
     }
-    logger.info("MEM: footprint \(mb(info.phys_footprint)) MB peak \(mb(info.ledger_phys_footprint_peak)) | graphics \(mb(UInt64(bitPattern: info.ledger_tag_graphics_footprint))) | metal \(metal) | internal \(mb(info.internal)) | compressed \(mb(info.compressed)) | avail \(avail) MB")
+    logger.info("MEM: footprint \(mb(info.phys_footprint)) MB peak \(mb(UInt64(bitPattern: info.ledger_phys_footprint_peak))) | graphics \(mb(UInt64(bitPattern: info.ledger_tag_graphics_footprint))) | metal \(metal) | internal \(mb(info.internal)) | compressed \(mb(info.compressed)) | avail \(avail) MB")
 }
 
 private func startMemoryMonitor() {
