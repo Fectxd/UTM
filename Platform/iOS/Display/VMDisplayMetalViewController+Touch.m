@@ -863,6 +863,11 @@ static CGRect CGRectClipToBounds(CGRect rect1, CGRect rect2) {
     }
     [events addObject:@{@"type": @"btn", @"data": @{@"button": @"touch", @"down": @(slots.count > 0)}}];
     id delegate = self.delegate;
+    static int logged = 0;
+    if (logged < 3) {
+        logged++;
+        UTMLog(@"touch: native %@ %lu events (delegate %s)", phase, (unsigned long)events.count, [delegate respondsToSelector:@selector(sendTouchEvents:)] ? "ok" : "missing");
+    }
     if ([delegate respondsToSelector:@selector(sendTouchEvents:)]) {
         [delegate sendTouchEvents:events];
     }
