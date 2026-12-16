@@ -379,6 +379,20 @@ diff -ruN a/src/d3d11/d3d11_shader.hpp b/src/d3d11/d3d11_shader.hpp
             dual_source_blending == rhs.dual_source_blending &&
             disable_depth_output == rhs.disable_depth_output &&
             unorm_output_reg_mask == rhs.unorm_output_reg_mask &&
+diff -ruN a/src/dxmt/dxmt_buffer.cpp b/src/dxmt/dxmt_buffer.cpp
+--- a/src/dxmt/dxmt_buffer.cpp	2026-12-16 17:57:23.432540153 +0800
++++ b/src/dxmt/dxmt_buffer.cpp	2026-12-16 17:57:23.456570790 +0800
+@@ -133,7 +133,9 @@
+       usage |= WMTTextureUsageShaderWrite;
+       if (format == WMTPixelFormatR32Uint || format == WMTPixelFormatR32Sint ||
+           (format == WMTPixelFormatRG32Uint && device_.supportsFamily(WMTGPUFamilyApple8))) {
+-        usage |= WMTTextureUsageShaderAtomic;
++        // UTM fork: ShaderAtomic (0x20) is iOS 17 API; iPadOS 16 Metal asserts on it
++        if (device_.supportsFamily(WMTGPUFamilyApple9))
++          usage |= WMTTextureUsageShaderAtomic;
+       }
+     }
+     info.usage = usage;
 diff -ruN a/src/dxmt/dxmt_command.cpp b/src/dxmt/dxmt_command.cpp
 --- a/src/dxmt/dxmt_command.cpp	2026-12-14 18:34:19.266516093 +0800
 +++ b/src/dxmt/dxmt_command.cpp	2026-12-15 16:23:02.640048267 +0800
