@@ -45,3 +45,21 @@ diff -ru a/hw/input/virtio-input-hid.c b/hw/input/virtio-input-hid.c
                                 VIRTIO_INPUT_CFG_EV_BITS, EV_KEY);
      virtio_input_extend_config(vinput, abs_props,
                                 ARRAY_SIZE(abs_props),
+@@ -612,6 +634,17 @@
+     virtio_input_extend_config(vinput, abs_bits,
+                                ARRAY_SIZE(abs_bits),
+                                VIRTIO_INPUT_CFG_EV_BITS, EV_ABS);
++    /*
++     * UTM fork: extend_config() treats 0 as "unmapped" and drops it, but
++     * ABS_X is code 0.  Set it explicitly so vioinput sees both X and Y.
++     */
++    {
++        virtio_input_config *abs = virtio_input_find_config(
++            vinput, VIRTIO_INPUT_CFG_EV_BITS, EV_ABS);
++        if (abs) {
++            abs->u.bitmap[ABS_X / 8] |= 1 << (ABS_X % 8);
++        }
++    }
+ }
+ 
+ static const TypeInfo virtio_multitouch_info = {
