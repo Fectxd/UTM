@@ -1253,6 +1253,7 @@ extension UTMQemuVirtualMachine {
     }
 
     fileprivate func startAutoBalloon(memoryMB: Int) {
+        UTMMemoryWarningWatch.start()
         Task { [weak self] in
             guard let self = self, let monitor = await self.monitor else { return }
             let mb: Int64 = 1_048_576
@@ -1262,45 +1263,79 @@ extension UTMQemuVirtualMachine {
             var target = total
             _ = await self.qmpResult(monitor, "qom-set", ["path": "/machine/peripheral/utm-balloon", "property": "guest-stats-polling-interval", "value": 5])
             try? await Task.sleep(nanoseconds: 60_000_000_000)
+            // Cheap local check every second (one syscall); the guest is only
+            // queried every 30 s, or every second once iOS headroom drops
+            // below 2 GB or iOS has sent a memory warning.
+            var lastQuery: UInt64 = 0
             while !Task.isCancelled {
                 let running = await MainActor.run { self.state == .started }
                 if !running {
                     let stopped = await MainActor.run { self.state == .stopped }
                     if stopped { return }
-                    try? await Task.sleep(nanoseconds: 10_000_000_000)
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
                     continue
                 }
-                if let result = await self.qmpResult(monitor, "qom-get", ["path": "/machine/peripheral/utm-balloon", "property": "guest-stats"]),
-                   let stats = result["stats"] as? [String: Any] {
-                    let availableStat = (stats["stat-available-memory"] as? NSNumber)?.int64Value ?? -1
-                    let freeStat = (stats["stat-free-memory"] as? NSNumber)?.int64Value ?? -1
-                    let available = availableStat >= 0 ? availableStat : freeStat
-                    // headroom iOS still grants UTM before jetsam kills it
-                    let hostAvailable = Int64(os_proc_available_memory())
-                    let emergency = hostAvailable < 1500 * mb
-                    if available >= 0 {
-                        var next = target
-                        if emergency && available > 384 * mb {
-                            // about to be killed: take memory back from Windows
-                            // even below the normal floor
-                            next = max(1024 * mb, target - min(available - 256 * mb, 512 * mb))
-                        } else if available > keepAvailable + 256 * mb {
-                            next = max(floor, target - min(available - keepAvailable, 512 * mb))
-                        } else if available < keepAvailable / 2 {
-                            next = min(total, target + 512 * mb)
-                        }
-                        if next != target {
-                            target = next
-                            _ = await self.qmpResult(monitor, "balloon", ["value": target])
-                            logger.info("MEM: balloon auto target \(target / mb) MB (guest available \(available / mb) MB, host headroom \(hostAvailable / mb) MB\(emergency ? ", EMERGENCY" : ""))")
+                let nowNs = DispatchTime.now().uptimeNanoseconds
+                let headroomNow = Int64(os_proc_available_memory())
+                let warned = nowNs &- UTMMemoryWarningWatch.lastWarning < 60_000_000_000
+                let urgent = headroomNow < 2000 * mb || warned
+                if urgent || nowNs &- lastQuery >= 30_000_000_000 {
+                    lastQuery = nowNs
+                    if let result = await self.qmpResult(monitor, "qom-get", ["path": "/machine/peripheral/utm-balloon", "property": "guest-stats"]),
+                       let stats = result["stats"] as? [String: Any] {
+                        let availableStat = (stats["stat-available-memory"] as? NSNumber)?.int64Value ?? -1
+                        let freeStat = (stats["stat-free-memory"] as? NSNumber)?.int64Value ?? -1
+                        let available = availableStat >= 0 ? availableStat : freeStat
+                        // headroom iOS still grants UTM before jetsam kills it
+                        let hostAvailable = Int64(os_proc_available_memory())
+                        let emergency = hostAvailable < 1500 * mb
+                        if available >= 0 {
+                            var next = target
+                            if emergency && available > 384 * mb {
+                                // about to be killed: take memory back from Windows
+                                // even below the normal floor
+                                next = max(1024 * mb, target - min(available - 256 * mb, 512 * mb))
+                            } else if available > keepAvailable + 256 * mb {
+                                next = max(floor, target - min(available - keepAvailable, 512 * mb))
+                            } else if available < keepAvailable / 2 {
+                                next = min(total, target + 512 * mb)
+                            }
+                            if next != target {
+                                target = next
+                                _ = await self.qmpResult(monitor, "balloon", ["value": target])
+                                logger.info("MEM: balloon auto target \(target / mb) MB (guest available \(available / mb) MB, host headroom \(hostAvailable / mb) MB\(emergency ? ", EMERGENCY" : ""))")
+                            }
                         }
                     }
                 }
-                // poll fast while close to the limit, slowly otherwise
-                let headroom = Int64(os_proc_available_memory())
-                try? await Task.sleep(nanoseconds: headroom < 2000 * mb ? 1_000_000_000 : 10_000_000_000)
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
         }
+    }
+}
+#endif
+
+#if os(iOS)
+import UIKit
+
+/// Records when iOS last warned UTM about memory (memory warning notification
+/// or a dispatch memory-pressure event) so the auto balloon reacts at once.
+enum UTMMemoryWarningWatch {
+    static var lastWarning: UInt64 = 0
+    private static var source: DispatchSourceMemoryPressure?
+    private static var observer: NSObjectProtocol?
+
+    static func start() {
+        guard source == nil else { return }
+        let mark = {
+            lastWarning = DispatchTime.now().uptimeNanoseconds
+            logger.info("MEM: iOS memory warning, headroom \(os_proc_available_memory() / 1_048_576) MB")
+        }
+        let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .global(qos: .utility))
+        pressure.setEventHandler(handler: mark)
+        pressure.resume()
+        source = pressure
+        observer = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil) { _ in mark() }
     }
 }
 #endif
