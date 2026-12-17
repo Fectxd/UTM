@@ -30,6 +30,9 @@
 
 static const void *kNativeTouchSlotsKey = &kNativeTouchSlotsKey;
 static const void *kNativeTouchTimerKey = &kNativeTouchTimerKey;
+static const void *kNativeTouchAnchorKey = &kNativeTouchAnchorKey;
+static CGPoint gNativeLastTapPoint;
+static NSTimeInterval gNativeLastTapTime;
 
 const CGFloat kScrollSpeedReduction = 100.0f;
 const CGFloat kCursorResistance = 50.0f;
@@ -850,12 +853,45 @@ static CGRect CGRectClipToBounds(CGRect rect1, CGRect rect2) {
         }
         NSInteger slot = slotNumber.integerValue % 16;
         NSInteger tracking = slotNumber.integerValue / 16;
+        NSMapTable<UITouch *, NSArray<NSValue *> *> *anchors = objc_getAssociatedObject(self, kNativeTouchAnchorKey);
+        if (!anchors) {
+            anchors = [NSMapTable strongToStrongObjectsMapTable];
+            objc_setAssociatedObject(self, kNativeTouchAnchorKey, anchors, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        CGPoint pos = [touch locationInView:self.mtkView];
+        NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+        if ([phase isEqualToString:@"begin"]) {
+            // a finger never lands on the same spot twice; Windows only counts
+            // a double tap when both taps are close, so pin a quick second tap
+            // to where the first one was (same idea as the mouse mode)
+            CGPoint anchor = pos;
+            if (now - gNativeLastTapTime < kRepeatTapInterval &&
+                hypot(pos.x - gNativeLastTapPoint.x, pos.y - gNativeLastTapPoint.y) < kRepeatTapDistance) {
+                anchor = gNativeLastTapPoint;
+            }
+            [anchors setObject:@[[NSValue valueWithCGPoint:pos], [NSValue valueWithCGPoint:anchor]] forKey:touch];
+        }
+        NSArray<NSValue *> *pinned = [anchors objectForKey:touch];
+        BOOL stillTap = NO;
+        if (pinned) {
+            CGPoint start = pinned[0].CGPointValue;
+            if (hypot(pos.x - start.x, pos.y - start.y) < kRepeatTapDistance) {
+                stillTap = YES;
+                pos = pinned[1].CGPointValue;
+            } else {
+                [anchors removeObjectForKey:touch]; // it is a drag now
+            }
+        }
         if (ending) {
+            if (stillTap) {
+                gNativeLastTapPoint = pos;
+                gNativeLastTapTime = now;
+            }
+            [anchors removeObjectForKey:touch];
             [events addObject:[self nativeTouchEvent:@"end" slot:slot tracking:-1 axis:@"x" value:0]];
             [slots removeObjectForKey:touch];
             continue;
         }
-        CGPoint pos = [touch locationInView:self.mtkView];
         pos.x = CGPointToPixel(self.view, pos.x);
         pos.y = CGPointToPixel(self.view, pos.y);
         pos = [self clipCursorToDisplay:pos];
