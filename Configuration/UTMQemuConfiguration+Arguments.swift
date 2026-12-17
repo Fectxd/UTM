@@ -1417,7 +1417,12 @@ import Virtualization // for getting network interfaces
         }
         if qemu.hasBalloonDevice {
             f("-device")
+            #if os(iOS)
+            // UTM fork: named so the auto-balloon can read guest stats
+            f("virtio-balloon-pci,id=utm-balloon")
+            #else
             f("virtio-balloon-pci")
+            #endif
         }
         if qemu.hasTPMDevice {
             tpmArguments

@@ -504,17 +504,7 @@ extension UTMQemuVirtualMachine {
         // continue VM boot
         try await monitor.continueBoot()
         #if os(iOS)
-        // UTM fork experiment: the Windows balloon driver has no free page
-        // reporting, so reclaim a fixed 512 MB two minutes after boot and
-        // watch "MEM: footprint" to see whether iOS actually gets it back.
-        let memoryMB = await config.system.memorySize
-        let balloonBytes = Int64(max(memoryMB - 512, 1024)) * 1_048_576
-        Task { [weak monitor] in
-            try? await Task.sleep(nanoseconds: 120_000_000_000)
-            monitor?.qmpExecute("balloon", arguments: ["value": balloonBytes]) { error in
-                logger.info("MEM: balloon target \(balloonBytes / 1_048_576) MB: \(error.map { "\($0)" } ?? "ok")")
-            }
-        }
+        startAutoBalloon(memoryMB: await config.system.memorySize)
         #endif
         
         // delete saved suspend state
@@ -1246,3 +1236,62 @@ private enum UTMTouchMonitorCache {
         }
     }
 }
+
+#if os(iOS)
+// MARK: - Auto balloon (UTM fork)
+/// The Windows balloon driver cannot report free pages, so poll its memory
+/// statistics and inflate the balloon while Windows has plenty available,
+/// deflating again when it runs short.  Ballooned pages are released to iOS
+/// with MADV_FREE_REUSABLE (QEMU patch), lowering the footprint jetsam sees.
+extension UTMQemuVirtualMachine {
+    private func qmpResult(_ monitor: QEMUMonitor, _ command: String, _ arguments: [String: Any]?) async -> [AnyHashable: Any]? {
+        await withCheckedContinuation { continuation in
+            monitor.qmpExecute(command, arguments: arguments) { result, _ in
+                continuation.resume(returning: result)
+            }
+        }
+    }
+
+    fileprivate func startAutoBalloon(memoryMB: Int) {
+        Task { [weak self] in
+            guard let self = self, let monitor = await self.monitor else { return }
+            let mb: Int64 = 1_048_576
+            let total = Int64(memoryMB) * mb
+            let floor = max(total / 2, 1536 * mb)
+            let keepAvailable = 768 * mb
+            var target = total
+            _ = await self.qmpResult(monitor, "qom-set", ["path": "/machine/peripheral/utm-balloon", "property": "guest-stats-polling-interval", "value": 5])
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+            while !Task.isCancelled {
+                let running = await MainActor.run { self.state == .started }
+                if !running {
+                    let stopped = await MainActor.run { self.state == .stopped }
+                    if stopped { return }
+                    try? await Task.sleep(nanoseconds: 10_000_000_000)
+                    continue
+                }
+                if let result = await self.qmpResult(monitor, "qom-get", ["path": "/machine/peripheral/utm-balloon", "property": "guest-stats"]),
+                   let stats = result["stats"] as? [String: Any] {
+                    let availableStat = (stats["stat-available-memory"] as? NSNumber)?.int64Value ?? -1
+                    let freeStat = (stats["stat-free-memory"] as? NSNumber)?.int64Value ?? -1
+                    let available = availableStat >= 0 ? availableStat : freeStat
+                    if available >= 0 {
+                        var next = target
+                        if available > keepAvailable + 256 * mb {
+                            next = max(floor, target - min(available - keepAvailable, 512 * mb))
+                        } else if available < keepAvailable / 2 {
+                            next = min(total, target + 512 * mb)
+                        }
+                        if next != target {
+                            target = next
+                            _ = await self.qmpResult(monitor, "balloon", ["value": target])
+                            logger.info("MEM: balloon auto target \(target / mb) MB (guest available \(available / mb) MB)")
+                        }
+                    }
+                }
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+            }
+        }
+    }
+}
+#endif
