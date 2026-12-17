@@ -876,7 +876,12 @@ static CGRect CGRectClipToBounds(CGRect rect1, CGRect rect2) {
 
 /// Returns YES when the touches were consumed by the native touchscreen
 - (BOOL)handleNativeTouches:(NSSet<UITouch *> *)touches phase:(NSString *)phase {
-    if (![self isNativeTouchscreen]) {
+    BOOL native = [self isNativeTouchscreen];
+    // UIView delivers only the first finger unless multipleTouchEnabled is set
+    if (self.mtkView.multipleTouchEnabled != native) {
+        self.mtkView.multipleTouchEnabled = native;
+    }
+    if (!native) {
         return NO;
     }
     // fingers and Apple Pencil only; trackpad/mouse keep driving the cursor
