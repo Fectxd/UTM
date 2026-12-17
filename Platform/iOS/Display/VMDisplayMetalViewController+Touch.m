@@ -829,7 +829,7 @@ static CGRect CGRectClipToBounds(CGRect rect1, CGRect rect2) {
             }
             NSMutableIndexSet *used = [NSMutableIndexSet indexSet];
             for (NSNumber *n in slots.objectEnumerator) {
-                [used addIndex:n.unsignedIntegerValue];
+                [used addIndex:n.unsignedIntegerValue % 16];
             }
             NSUInteger slot = 0;
             while (slot < 10 && [used containsIndex:slot]) {
@@ -838,12 +838,18 @@ static CGRect CGRectClipToBounds(CGRect rect1, CGRect rect2) {
             if (slot >= 10) {
                 continue;
             }
-            slotNumber = @(slot);
+            // a fresh tracking id per contact: reusing the slot number made a
+            // quick second tap look like the same finger to Windows
+            static NSUInteger nextTrackingId = 1;
+            NSUInteger tracking = nextTrackingId;
+            nextTrackingId = (nextTrackingId % 0x7fff) + 1;
+            slotNumber = @(tracking * 16 + slot);
             [slots setObject:slotNumber forKey:touch];
         } else if (!slotNumber) {
             continue;
         }
-        NSInteger slot = slotNumber.integerValue;
+        NSInteger slot = slotNumber.integerValue % 16;
+        NSInteger tracking = slotNumber.integerValue / 16;
         if (ending) {
             [events addObject:[self nativeTouchEvent:@"end" slot:slot tracking:-1 axis:@"x" value:0]];
             [slots removeObjectForKey:touch];
@@ -855,9 +861,9 @@ static CGRect CGRectClipToBounds(CGRect rect1, CGRect rect2) {
         pos = [self clipCursorToDisplay:pos];
         NSInteger x = (NSInteger)(pos.x / displaySize.width * 0x7fff);
         NSInteger y = (NSInteger)(pos.y / displaySize.height * 0x7fff);
-        [events addObject:[self nativeTouchEvent:phase slot:slot tracking:slot axis:@"x" value:0]];
-        [events addObject:[self nativeTouchEvent:@"data" slot:slot tracking:slot axis:@"x" value:x]];
-        [events addObject:[self nativeTouchEvent:@"data" slot:slot tracking:slot axis:@"y" value:y]];
+        [events addObject:[self nativeTouchEvent:phase slot:slot tracking:tracking axis:@"x" value:0]];
+        [events addObject:[self nativeTouchEvent:@"data" slot:slot tracking:tracking axis:@"x" value:x]];
+        [events addObject:[self nativeTouchEvent:@"data" slot:slot tracking:tracking axis:@"y" value:y]];
     }
     if (events.count == 0) {
         return;
