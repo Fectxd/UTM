@@ -29,6 +29,7 @@
 #import <objc/runtime.h>
 
 static const void *kNativeTouchSlotsKey = &kNativeTouchSlotsKey;
+static const void *kNativeTouchTimerKey = &kNativeTouchTimerKey;
 
 const CGFloat kScrollSpeedReduction = 100.0f;
 const CGFloat kCursorResistance = 50.0f;
@@ -874,6 +875,37 @@ static CGRect CGRectClipToBounds(CGRect rect1, CGRect rect2) {
     }
 }
 
+/// Real digitizers keep reporting a finger that is held still; without that
+/// Windows never sees a press-and-hold and turns it into a tap.  While any
+/// finger is down, re-send its position every 50 ms.
+- (void)updateNativeTouchRepeat {
+    NSTimer *timer = objc_getAssociatedObject(self, kNativeTouchTimerKey);
+    NSMapTable<UITouch *, NSNumber *> *slots = [self nativeTouchSlots];
+    if (slots.count > 0 && timer == nil) {
+        __weak typeof(self) weakSelf = self;
+        timer = [NSTimer scheduledTimerWithTimeInterval:0.05 repeats:YES block:^(NSTimer *t) {
+            typeof(self) strongSelf = weakSelf;
+            NSMapTable *active = [strongSelf nativeTouchSlots];
+            if (!strongSelf || active.count == 0) {
+                [t invalidate];
+                if (strongSelf) {
+                    objc_setAssociatedObject(strongSelf, kNativeTouchTimerKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                }
+                return;
+            }
+            NSMutableSet<UITouch *> *touches = [NSMutableSet set];
+            for (UITouch *touch in active.keyEnumerator) {
+                [touches addObject:touch];
+            }
+            [strongSelf sendNativeTouches:touches phase:@"update"];
+        }];
+        objc_setAssociatedObject(self, kNativeTouchTimerKey, timer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } else if (slots.count == 0 && timer != nil) {
+        [timer invalidate];
+        objc_setAssociatedObject(self, kNativeTouchTimerKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
+
 /// Returns YES when the touches were consumed by the native touchscreen
 - (BOOL)handleNativeTouches:(NSSet<UITouch *> *)touches phase:(NSString *)phase {
     BOOL native = [self isNativeTouchscreen];
@@ -892,6 +924,7 @@ static CGRect CGRectClipToBounds(CGRect rect1, CGRect rect2) {
         return NO;
     }
     [self sendNativeTouches:displayTouches phase:phase];
+    [self updateNativeTouchRepeat];
     return YES;
 }
 
