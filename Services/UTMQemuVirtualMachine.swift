@@ -1258,7 +1258,7 @@ extension UTMQemuVirtualMachine {
             let mb: Int64 = 1_048_576
             let total = Int64(memoryMB) * mb
             let floor = max(total / 2, 1536 * mb)
-            let keepAvailable = 768 * mb
+            let keepAvailable = 512 * mb
             var target = total
             _ = await self.qmpResult(monitor, "qom-set", ["path": "/machine/peripheral/utm-balloon", "property": "guest-stats-polling-interval", "value": 5])
             try? await Task.sleep(nanoseconds: 60_000_000_000)
@@ -1277,7 +1277,7 @@ extension UTMQemuVirtualMachine {
                     let available = availableStat >= 0 ? availableStat : freeStat
                     // headroom iOS still grants UTM before jetsam kills it
                     let hostAvailable = Int64(os_proc_available_memory())
-                    let emergency = hostAvailable < 900 * mb
+                    let emergency = hostAvailable < 1500 * mb
                     if available >= 0 {
                         var next = target
                         if emergency && available > 384 * mb {
@@ -1298,7 +1298,7 @@ extension UTMQemuVirtualMachine {
                 }
                 // poll fast while close to the limit, slowly otherwise
                 let headroom = Int64(os_proc_available_memory())
-                try? await Task.sleep(nanoseconds: headroom < 1200 * mb ? 2_000_000_000 : 10_000_000_000)
+                try? await Task.sleep(nanoseconds: headroom < 2000 * mb ? 1_000_000_000 : 10_000_000_000)
             }
         }
     }

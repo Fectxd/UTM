@@ -153,6 +153,13 @@ extension CSPasteboardType {
     func setData(_ data: Data, for type: CSPasteboardType) {
         clearContents()
         changeCount += 1
+        // UTM fork: Windows offers BMP/PNG/... and each format arrives in turn,
+        // the last one winning; iPad apps cannot paste a raw BMP.  Decode any
+        // image and publish it as a UIImage so every app gets a usable format.
+        if [.png, .bmp, .tiff, .jpg].contains(type), let image = UIImage(data: data) {
+            systemPasteboard.image = image
+            return
+        }
         systemPasteboard.setData(data, forPasteboardType: type.rawValue)
     }
     
