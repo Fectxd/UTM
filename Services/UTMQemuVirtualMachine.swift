@@ -1275,9 +1275,16 @@ extension UTMQemuVirtualMachine {
                     let availableStat = (stats["stat-available-memory"] as? NSNumber)?.int64Value ?? -1
                     let freeStat = (stats["stat-free-memory"] as? NSNumber)?.int64Value ?? -1
                     let available = availableStat >= 0 ? availableStat : freeStat
+                    // headroom iOS still grants UTM before jetsam kills it
+                    let hostAvailable = Int64(os_proc_available_memory())
+                    let emergency = hostAvailable < 900 * mb
                     if available >= 0 {
                         var next = target
-                        if available > keepAvailable + 256 * mb {
+                        if emergency && available > 384 * mb {
+                            // about to be killed: take memory back from Windows
+                            // even below the normal floor
+                            next = max(1024 * mb, target - min(available - 256 * mb, 512 * mb))
+                        } else if available > keepAvailable + 256 * mb {
                             next = max(floor, target - min(available - keepAvailable, 512 * mb))
                         } else if available < keepAvailable / 2 {
                             next = min(total, target + 512 * mb)
@@ -1285,11 +1292,13 @@ extension UTMQemuVirtualMachine {
                         if next != target {
                             target = next
                             _ = await self.qmpResult(monitor, "balloon", ["value": target])
-                            logger.info("MEM: balloon auto target \(target / mb) MB (guest available \(available / mb) MB)")
+                            logger.info("MEM: balloon auto target \(target / mb) MB (guest available \(available / mb) MB, host headroom \(hostAvailable / mb) MB\(emergency ? ", EMERGENCY" : ""))")
                         }
                     }
                 }
-                try? await Task.sleep(nanoseconds: 10_000_000_000)
+                // poll fast while close to the limit, slowly otherwise
+                let headroom = Int64(os_proc_available_memory())
+                try? await Task.sleep(nanoseconds: headroom < 1200 * mb ? 2_000_000_000 : 10_000_000_000)
             }
         }
     }
